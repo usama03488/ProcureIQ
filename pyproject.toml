@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "procureiq"
+version = "0.1.0"
+description = "AI-powered procurement: document reading, quotation comparison, approvals and invoice verification"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["pandas>=2.2", "SQLAlchemy>=2.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "numpy>=1.26", "pillow>=10"]
+
+[project.scripts]
+procureiq = "procureiq.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

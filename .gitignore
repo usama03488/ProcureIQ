@@ -179,3 +179,8 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+# ProcureIQ: full dataset and local database stay out of Git
+/data/
+/ProcureIQ_dataset.zip
+/models/
+*.db
