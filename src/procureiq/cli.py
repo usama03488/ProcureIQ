@@ -1,6 +1,7 @@
 """Command line: procureiq import | check | evaluate | train-doctype | evaluate-vision | read |
 read-all | train-fields | evaluate-fields | extract |
-match | evaluate-matching"""
+match | evaluate-matching |
+verify | evaluate-verification"""
 import argparse
 import csv
 import json
@@ -51,9 +52,12 @@ def evaluate_vision(args) -> int:
         correct = sum(a == b for a, b in zip(types, headings))
         print(f"\nDocument type from the printed heading: {correct}/{len(types)} correct")
     if args.model.exists():
-        images, _ = load_tensors(documents)
-        guesses = [CLASSES[i] for i in DocumentClassifier.load(args.model).probabilities(images).argmax(1)]
-        print(f"Document type from the image model:     {sum(a == b for a, b in zip(types, guesses))}/{len(types)} correct")
+        images, truth = load_tensors(documents)
+        probabilities = DocumentClassifier.load(args.model).probabilities(images)
+        guesses = [CLASSES[i] for i in probabilities.argmax(1)]
+        loss = -probabilities[range(len(truth)), truth].clamp_min(1e-9).log().mean()
+        print(f"Document type from the image model:     {sum(a == b for a, b in zip(types, guesses))}/{len(types)} correct, "
+              f"loss {loss:.5f}")
         for (actual, guess), count in Counter((a, b) for a, b in zip(types, guesses) if a != b).items():
             print(f"  {count} x {actual} read as {guess}")
     else:
@@ -130,8 +134,12 @@ def evaluate_fields(args) -> int:
     kinds = [type_from_text(p.lines) for p in pages]
     methods = {"rules": [tag_with_rules(p, k) for p, k in zip(pages, kinds)]}
     if args.model.exists():
-        from .extraction.model import FieldTagger
-        methods["model"] = FieldTagger.load(args.model).tag(pages)
+        from .extraction.model import FieldTagger, loss_and_accuracy, prepare
+        tagger = FieldTagger.load(args.model)
+        methods["model"] = tagger.tag(pages)
+        result = loss_and_accuracy(tagger, prepare(documents, {d.document_id: p for d, p in zip(documents, pages)}))
+        print(f"Field model: loss {result['loss']:.5f}, accuracy {result['accuracy']:.4%} of {result['words']:,} words, "
+              f"{result['field accuracy']:.4%} without the words that are not fields\n")
     else:
         print(f"No field model at {args.model}; run train-fields first.")
     scores = {name: pd.DataFrame([row for d, k, t in zip(documents, kinds, tags) for row in score(d, build_document(k, t))])
@@ -146,9 +154,7 @@ def evaluate_fields(args) -> int:
 
 
 def extract(args) -> int:
-    from .extraction.document import build_document, disagreements
-    from .extraction.rules import tag_with_rules
-    from .vision.doctype import type_from_text
+    from .extraction.pipeline import extract_pages
     from .vision.ocr import OcrReader
 
     if args.method != "rules" and not args.model.exists():
@@ -156,13 +162,57 @@ def extract(args) -> int:
         return 1
 
     page = OcrReader().read_page(args.image)
-    kind = type_from_text(page.lines)
-    by_rules = document = build_document(kind, tag_with_rules(page, kind))
-    if args.method != "rules":
-        from .extraction.model import FieldTagger
-        document = build_document(kind, FieldTagger.load(args.model).tag([page])[0])
-    problems = document.problems() + (disagreements(document, by_rules) if args.method == "both" else [])
+    document, problems = extract_pages([page], _tagger(args) if args.method == "both" else None)[0]
     print(json.dumps(asdict(document) | {"problems": problems}, indent=2, ensure_ascii=False))
+    return 0
+
+
+def _tagger(args):
+    from .extraction.model import FieldTagger
+    return FieldTagger.load(args.model)
+
+
+def verify(args) -> int:
+    from .extraction.pipeline import extract_pages
+    from .verification import verify_invoices
+    from .vision.ocr import OcrReader
+
+    if not args.model.exists():
+        print(f"No field model at {args.model}. Run train-fields first.", file=sys.stderr)
+        return 1
+    reader = OcrReader()
+    names = [str(p) for p in args.images]
+    extracted = dict(zip(names, extract_pages([reader.read_page(p) for p in args.images], _tagger(args))))
+    for r in verify_invoices(make_engine(args.db), extracted):
+        print(f"{r.invoice_id}: {'clear' if r.clear else 'needs a person'}" + (f" ({r.purchase_id})" if r.purchase_id else ""))
+        for f in r.findings:
+            print(f"  {f.rule}: {f.message}")
+        for reason in r.review:
+            print(f"  check the reading: {reason}")
+    return 0
+
+
+def evaluate_verification(args) -> int:
+    documents, pages = _cached_documents(args)
+    if documents is None:
+        return 1
+    import pandas as pd
+
+    from .extraction.pipeline import extract_pages
+    from .verification import score_verification, verify_invoices
+
+    documents = [d for d in documents if d.document_type == "invoice"]
+    engine = make_engine("sqlite://")  # a temporary database, so your own is not touched
+    import_records(engine, args.data / "records")
+    extracted = extract_pages([pages[d.document_id] for d in documents], _tagger(args))
+    results = verify_invoices(engine, {d.document_id: e for d, e in zip(documents, extracted)})
+    labels = pd.read_csv(args.data / "records" / "labels.csv", keep_default_na=False)
+    rows = score_verification(results, {d.document_id: d.purchase_id for d in documents},
+                              dict(zip(labels.purchase_id, labels.exception_type)))
+    print(f"{len(documents)} invoices on {len(rows)} purchases\n")
+    print(pd.crosstab(rows.planted, rows.outcome).to_string())
+    if args.errors:
+        rows[~rows.outcome.isin(["caught", "cleared"])].to_csv(args.errors, index=False)
     return 0
 
 
@@ -208,7 +258,7 @@ def evaluate_matching(args) -> int:
     return 0
 
 
-MODEL_COMMANDS = {"match": match, "evaluate-matching": evaluate_matching,
+MODEL_COMMANDS = {"verify": verify, "evaluate-verification": evaluate_verification, "match": match, "evaluate-matching": evaluate_matching,
                    "train-doctype": train_doctype, "evaluate-vision": evaluate_vision, "read": read,
                    "read-all": read_all, "train-fields": train_fields, "evaluate-fields": evaluate_fields,
                    "extract": extract}
@@ -265,6 +315,15 @@ def main(argv=None) -> int:
             p.add_argument("--layout", type=int, help="score only this layout")
             p.add_argument("--model", type=Path, default=config.FIELD_MODEL)
             p.add_argument("--errors", type=Path, help="write wrong values to this CSV file")
+    p = commands.add_parser("verify", help="check invoice images against the records in the database")
+    p.add_argument("images", nargs="+", type=Path,
+                   help="give all the invoices for an order together, so duplicates and part deliveries are seen")
+    p.add_argument("--model", type=Path, default=config.FIELD_MODEL)
+    p = commands.add_parser("evaluate-verification", help="score invoice checks that start from images")
+    p.add_argument("--data", type=Path, default=config.DATA_DIR / "verify_normal")
+    p.add_argument("--dataset", default="procureiq")
+    p.add_argument("--model", type=Path, default=config.FIELD_MODEL)
+    p.add_argument("--errors", type=Path, help="write purchases that were not caught or cleared to this CSV file")
     p = commands.add_parser("match", help="find the known item or supplier a name refers to")
     p.add_argument("names", nargs="+")
     p.add_argument("--supplier", action="store_true", help="the names are suppliers, not items")
@@ -276,7 +335,7 @@ def main(argv=None) -> int:
     p.add_argument("--errors", type=Path, help="write unmatched and wrongly matched names to this CSV file")
     p = commands.add_parser("extract", help="extract the fields from one document image, as JSON")
     p.add_argument("image", type=Path)
-    p.add_argument("--method", default="both", choices=["both", "model", "rules"],
+    p.add_argument("--method", default="both", choices=["both", "rules"],
                    help="both: use the model, and report where the rules disagree")
     p.add_argument("--model", type=Path, default=config.FIELD_MODEL)
     args = parser.parse_args(argv)

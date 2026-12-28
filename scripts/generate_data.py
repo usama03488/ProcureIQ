@@ -263,27 +263,49 @@ def render(kind, party, number, d, ln, sums, rel, layout, r):
     for b in box.values(): b["bbox"] = [round(v, 1) for v in b["bbox"]]
     return im, box, scanned
 
-def images(s, k, out, seed):
+INVOICE_ERRORS = ["duplicate_invoice","price_mismatch","quantity_mismatch","missing_goods_receipt","invoice_total_error","po_after_invoice"]
+def pick_for_verification(s, n, seed):
+    """n purchases for each exception an invoice can reveal, and 4n correct ones."""
+    r = random.Random(seed + 2); lab = s.t["labels"]; out = set()
+    for e in INVOICE_ERRORS + ["none"]:
+        ids = list(lab[lab.exception_type == e].purchase_id); want = n if e != "none" else 4 * n
+        if len(ids) < want: raise SystemExit(f"Only {len(ids)} purchases with {e}; increase --purchases")
+        out.update(r.sample(ids, want))
+    return out
+def poor_scan(im, r):
+    """Low resolution, blur, noise and heavy compression, as from a cheap scanner or a forwarded photo."""
+    import io
+    k = r.uniform(.5, .62); im = im.convert("L").resize((int(W*k), int(H*k)), Image.BILINEAR).filter(ImageFilter.GaussianBlur(r.uniform(.3, .7)))
+    z = np.asarray(im, dtype=float) * r.uniform(.7, .95); z += np.random.default_rng(r.randint(0, 10**9)).normal(0, r.uniform(6, 14), z.shape)
+    b = io.BytesIO(); Image.fromarray(z.clip(0, 255).astype("uint8")).save(b, "JPEG", quality=r.randint(25, 45))
+    return Image.open(b).resize((W, H), Image.BICUBIC)
+
+def images(s, k, out, seed, pick=None, kinds=("quotation", "purchase_order", "invoice"), poor=False):
     r = random.Random(seed + 1); lab = s.t["labels"]; T = {n: pd.DataFrame(v) for n, v in s.t.items()}
-    groups = list(lab.group_id.unique()); r.shuffle(groups); pick = set(); by = lab.groupby("group_id").purchase_id.apply(list)
+    groups = list(lab.group_id.unique()); r.shuffle(groups); given = pick is not None; pick = pick or set(); by = lab.groupby("group_id").purchase_id.apply(list)
     for g in groups:
-        if len(pick) >= k: break
+        if given or len(pick) >= k: break
         pick.update(by[g])
     sup = {x["supplier_id"]: x for c in s.sup.values() for x in c}; split = dict(zip(lab.purchase_id, lab.split)); (out/"images").mkdir(parents=True, exist_ok=True)
     LN = {n: {k: [(a.item, int(a.quantity), int(a.unit_price)) for a in v.itertuples()] for k, v in T[n].groupby(key)} for n, key in [("quotation_lines","quotation_id"),("po_lines","po_id"),("invoice_lines","invoice_id")]}
+    pr = random.Random(seed + 3)
     with open(out/"annotations.jsonl", "w") as fh:
         for kind, tab, key, lt, dt in [("quotation","quotations","quotation_id","quotation_lines","quotation_date"),("purchase_order","purchase_orders","po_id","po_lines","po_date"),("invoice","invoices","invoice_id","invoice_lines","invoice_date")]:
+            if kind not in kinds: continue
             for x in T[tab][T[tab].purchase_id.isin(pick)].to_dict("records"):
                 p = sup[x["supplier_id"]]; lay = p["layout"] if kind != "purchase_order" else 4
                 rel = x["po_id"] if kind == "invoice" else p["name"] if kind == "purchase_order" else None
                 im, box, sc = render(kind, p, x["invoice_no"] if kind == "invoice" else x[key], x[dt], LN[lt][x[key]], (x["subtotal"], x["tax"], x["total"]), rel, lay, r)
-                fn = f"images/{x[key]}.jpg"; im.save(out/fn, quality=72)
-                fh.write(json.dumps(dict(file=fn, document_type=kind, document_id=x[key], purchase_id=x["purchase_id"], split=split[x["purchase_id"]], layout=lay, scanned=sc, width=W, height=H, fields=box)) + "\n")
+                fn = f"images/{x[key]}.jpg"; im = poor_scan(im, pr) if poor else im; im.save(out/fn, quality=72)
+                fh.write(json.dumps(dict(file=fn, document_type=kind, document_id=x[key], purchase_id=x["purchase_id"], split=split[x["purchase_id"]], layout=lay, scanned=sc or poor, width=W, height=H, fields=box)) + "\n")
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--purchases", type=int, default=5000); ap.add_argument("--image-purchases", type=int, default=300)
-    ap.add_argument("--seed", type=int, default=42); ap.add_argument("--out", default="data"); a = ap.parse_args()
+    ap.add_argument("--seed", type=int, default=42); ap.add_argument("--out", default="data")
+    ap.add_argument("--verification-set", type=int, metavar="N", help="instead of --image-purchases: invoice images only, N purchases per exception and 4N correct")
+    ap.add_argument("--poor-scans", action="store_true", help="degrade the images"); a = ap.parse_args()
     out = Path(a.out); (out/"records").mkdir(parents=True, exist_ok=True); s = build(a.purchases, a.seed)
     for n, v in s.t.items(): pd.DataFrame(v).to_csv(out/"records"/f"{n}.csv", index=False)
-    if a.image_purchases: images(s, a.image_purchases, out, a.seed)
+    if a.verification_set: images(s, 0, out, a.seed, pick_for_verification(s, a.verification_set, a.seed), ("invoice",), a.poor_scans)
+    elif a.image_purchases: images(s, a.image_purchases, out, a.seed, poor=a.poor_scans)
     print({n: len(v) for n, v in s.t.items()})

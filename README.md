@@ -3,8 +3,8 @@
 An AI-powered procurement platform for purchase requests, quotation comparison, approvals, invoice verification and
 purchasing reports. It uses computer vision to read documents and NLP to understand them. Fixed rules check the results.
 
-**Status:** the database, control checks, text reading, field extraction and name matching are
-built. Checking invoices from their images is next. See the
+**Status:** the database, control checks, text reading, field extraction, name matching and
+invoice checking from images are built. The application is next. See the
 [build plan](docs/plan.md).
 
 ## Setup
@@ -37,11 +37,20 @@ The dataset is not in Git. Extract the `data` folder from `ProcureIQ_dataset.zip
     procureiq extract data/images/DOC-01675.jpg   # get the fields from one document, as JSON
     procureiq match "Breaker 32 Amp"     # find the known item a name refers to (--supplier for suppliers)
     procureiq evaluate-matching          # score name matching on reworded names
+    procureiq verify INVOICE.jpg ...     # check invoice images against the records in the database
+    procureiq evaluate-verification      # score the whole process, from image to exception
     pytest                               # run the tests
 
 `procureiq import --reset` deletes everything in the database and loads the records again.
 
 To score another dataset, add a converter to `DATASETS` in `src/procureiq/vision/dataset.py` and pass `--dataset`.
+
+`evaluate-verification` needs its own images. Create and read them first (about 3 minutes):
+
+    python scripts/generate_data.py --purchases 1600 --seed 2027 --verification-set 30 --out data/verify_normal
+    procureiq read-all --data data/verify_normal
+
+Add `--poor-scans` and another `--out` folder for the hard version.
 
 ## Layout
 | Path | Contents |
@@ -52,6 +61,7 @@ To score another dataset, add a converter to `DATASETS` in `src/procureiq/vision
 | src/procureiq/vision/ | Straightening, text reading, document type and scoring |
 | src/procureiq/extraction/ | Fields and line items from text: rules, model, value clean-up and scoring |
 | src/procureiq/matching/ | Matching reworded item and supplier names |
+| src/procureiq/verification.py | Linking invoices to orders and checking them |
 | datasets/item_names.csv | Reworded item names for tuning and testing |
 | scripts/ | Dataset generator and its checker |
 | docs/ | Build plan and dataset notes |

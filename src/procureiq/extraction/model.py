@@ -126,21 +126,40 @@ class FieldTagger:
         return results
 
 
+def prepare(documents, pages):
+    """Return (words, page size, label of each word) for each document."""
+    rows = []
+    for d in documents:
+        page = pages[d.document_id]
+        words = page_words(page)
+        rows.append((words, (page.width, page.height), word_labels(words, d.fields)))
+    return rows
+
+
+@torch.inference_mode()
+def loss_and_accuracy(tagger: FieldTagger, prepared, batch_size: int = 16) -> dict:
+    """Cross-entropy loss per word, share of words labelled correctly, and the same without the easy 'other' words."""
+    tagger.model.eval()
+    loss, right, count, field_right, fields = 0.0, 0, 0, 0, 0
+    for start in range(0, len(prepared), batch_size):
+        words, sizes, labels = zip(*prepared[start:start + batch_size])
+        inputs, targets, _ = tagger.encode(words, sizes, labels)
+        output = tagger.model(**inputs, labels=targets)
+        scored, named = targets != IGNORE, targets > 0
+        correct = output.logits.argmax(-1) == targets
+        loss += float(output.loss) * int(scored.sum())
+        right, count = right + int(correct[scored].sum()), count + int(scored.sum())
+        field_right, fields = field_right + int(correct[named].sum()), fields + int(named.sum())
+    return {"loss": loss / count, "accuracy": right / count, "field accuracy": field_right / max(fields, 1), "words": count}
+
+
 def train(train_docs, validation_docs, pages, epochs: int = 2, learning_rate: float = 5e-5, batch_size: int = 8,
           weight_decay: float = 0.01, warmup: float = 0.1, seed: int = 0, log=print) -> FieldTagger:
     """Fine-tune LayoutLM, keeping the epoch with the lowest validation loss."""
     torch.manual_seed(seed)
     rng = random.Random(seed)
 
-    def prepare(documents):
-        rows = []
-        for d in documents:
-            page = pages[d.document_id]
-            words = page_words(page)
-            rows.append((words, (page.width, page.height), word_labels(words, d.fields)))
-        return rows
-
-    training, validation = prepare(train_docs), prepare(validation_docs)
+    training, validation = prepare(train_docs, pages), prepare(validation_docs, pages)
     model = LayoutLMForTokenClassification.from_pretrained(
         BASE_MODEL, cache_dir=PRETRAINED_DIR, num_labels=len(CLASSES),
         id2label=dict(enumerate(CLASSES)), label2id={c: i for i, c in enumerate(CLASSES)})
@@ -161,20 +180,10 @@ def train(train_docs, validation_docs, pages, epochs: int = 2, learning_rate: fl
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimiser.step()
             schedule.step()
-        model.eval()
-        total, correct, count = 0.0, 0, 0
-        with torch.inference_mode():
-            for start in range(0, len(validation), 16):
-                words, sizes, labels = zip(*validation[start:start + 16])
-                inputs, targets, _ = tagger.encode(words, sizes, labels)
-                output = model(**inputs, labels=targets)
-                scored = targets != IGNORE
-                total += float(output.loss) * int(scored.sum())
-                correct += int((output.logits.argmax(-1)[scored] == targets[scored]).sum())
-                count += int(scored.sum())
-        log(f"epoch {epoch}: validation loss {total / count:.4f}, words labelled correctly {correct / count:.4f}")
-        if total / count < best:
-            best = total / count
+        result = loss_and_accuracy(tagger, validation)
+        log(f"epoch {epoch}: validation loss {result['loss']:.4f}, words labelled correctly {result['accuracy']:.4f}")
+        if result["loss"] < best:
+            best = result["loss"]
             best_weights = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
     model.load_state_dict(best_weights)
     model.eval()

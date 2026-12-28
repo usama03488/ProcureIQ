@@ -26,7 +26,7 @@ def parse_date(text: str) -> str | None:
     """Return an ISO date. All-number dates are read day first, as is usual in Pakistan."""
     text = re.sub(r"\s", "", text)
     text = re.sub(r"0ct", "Oct", text, flags=re.IGNORECASE)
-    if m := re.search(r"([A-Za-z]{3,9})\.?(\d{1,2}),?(\d{4})", text):
+    if m := re.search(r"([A-Za-z]{3,9})\.?(\d{1,2})[.,]?(\d{4})", text):
         month, day, year = _MONTHS.get(m[1][:3].lower()), m[2], m[3]
     elif m := re.search(r"(\d{1,2})[-./]?([A-Za-z]{3,9})[-./,]?(\d{4})", text):
         day, month, year = m[1], _MONTHS.get(m[2][:3].lower()), m[3]

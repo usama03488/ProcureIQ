@@ -10,7 +10,7 @@ arithmetic and control checks, and people make the approvals.
 | 3. Read documents (built) | Classify the document type, straighten scans, detect and read text | Computer vision | Type accuracy and text error rate reported for clean and scanned images |
 | 4. Understand documents (built) | Turn text and its position into fields and line items | NLP and layout | Accuracy reported for each field, including on an unseen layout |
 | 5. Match text (built) | Link item and supplier names that are written differently | NLP (text similarity) | Precision and recall reported on reworded names |
-| 6. Verify invoices | Run the control checks on extracted values | CV, NLP and rules | We know which exceptions survive reading errors |
+| 6. Verify invoices (built) | Run the control checks on extracted values | CV, NLP and rules | We know which exceptions survive reading errors |
 | 7. Application | Requests, approvals, quotation comparison, document review screen | Streamlit | A request can go from draft to a verified invoice |
 | 8. Reports and launch | Spend and exception reports, questions in plain language, deployment | NLP | Live demo and published results |
 
@@ -74,8 +74,36 @@ project. Half the items were used for tuning. These results are for the other ha
 - **Limits:** the item set is small. The supplier variants were generated from patterns the matcher was built to handle,
   so real supplier names will score lower.
 
+## Stage 6 results
+Invoices are read from images, linked to their orders and run through the six checks an invoice can reveal. The other six
+checks use internal records only, so they are not affected by reading errors. The set has 335 invoices on 300 purchases,
+with new suppliers: 30 purchases for each exception and 120 correct ones.
+
+| Outcome | Normal images | Very poor scans |
+|---|---|---|
+| Exceptions caught by the right check | 180 of 180 | 4 of 180 |
+| Exceptions sent to a person for another reason | 0 | 176 |
+| Exceptions missed | 0 | 0 |
+| Correct purchases cleared | 120 of 120 | 2 of 120 |
+
+- **One fix came from this set:** the first run caught 178, sent 2 to a person and held back 2 correct purchases, because
+  a comma in some dates was read as a dot. The normal scores after that fix are therefore slightly optimistic.
+- **Very poor scans** are about half the normal resolution, with blur, noise and heavy compression. The system fails
+  safely on them but saves no work. Next steps would be a minimum scan quality, or image clean-up before reading.
+
+## Model scores
+Loss is cross-entropy, where lower is better.
+
+| Model | Tested on | Loss | Accuracy |
+|---|---|---|---|
+| Field model (LayoutLM) | 197 test images | 0.00051 | 100% of 10,613 words |
+| Field model (LayoutLM) | 335 invoices, new suppliers | 0.00056 | 100% of 19,196 words |
+| Field model (LayoutLM) | 335 very poor scans | 0.34563 | 91.7% of 15,292 words |
+| Document type classifier | 197 test images | 0.00001 | 100% |
+
+These score the labels given to words, not whether the OCR read the words correctly.
+
 ## Data gaps to close
-- The image test split has few purchases with exceptions. Generate more images before stage 6.
 - Quotation images do not show delivery days or payment terms. Extend the generator, or enter them by hand.
 - All images are computer-made. Test real scans separately before claiming real-world accuracy.
 
