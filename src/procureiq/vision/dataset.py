@@ -36,3 +36,8 @@ def load_documents(data_dir: Path, split: str | None = None,
                 continue
             fields = {k: Field(v["text"], v["value"], tuple(v["bbox"])) for k, v in row.pop("fields").items()}
             yield LabelledDocument(image_path=data_dir / row.pop("file"), fields=fields, **row)
+
+
+# To test on another dataset, write a function that yields LabelledDocument and add it here.
+# Leave out fields the dataset does not label; only labelled fields are scored.
+DATASETS = {"procureiq": load_documents}
