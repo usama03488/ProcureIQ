@@ -126,7 +126,8 @@ class FieldTagger:
         return results
 
 
-def train(train_docs, validation_docs, pages, epochs: int = 2, seed: int = 0, batch_size: int = 8, log=print) -> FieldTagger:
+def train(train_docs, validation_docs, pages, epochs: int = 2, learning_rate: float = 5e-5, batch_size: int = 8,
+          weight_decay: float = 0.01, warmup: float = 0.1, seed: int = 0, log=print) -> FieldTagger:
     """Fine-tune LayoutLM, keeping the epoch with the lowest validation loss."""
     torch.manual_seed(seed)
     rng = random.Random(seed)
@@ -144,9 +145,9 @@ def train(train_docs, validation_docs, pages, epochs: int = 2, seed: int = 0, ba
         BASE_MODEL, cache_dir=PRETRAINED_DIR, num_labels=len(CLASSES),
         id2label=dict(enumerate(CLASSES)), label2id={c: i for i, c in enumerate(CLASSES)})
     tagger = FieldTagger(model, AutoTokenizer.from_pretrained(BASE_MODEL, cache_dir=PRETRAINED_DIR))
-    optimiser = torch.optim.AdamW(model.parameters(), lr=5e-5, weight_decay=0.01)
+    optimiser = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
     steps = epochs * -(-len(training) // batch_size)
-    schedule = torch.optim.lr_scheduler.OneCycleLR(optimiser, 5e-5, total_steps=steps, pct_start=0.1)
+    schedule = torch.optim.lr_scheduler.OneCycleLR(optimiser, learning_rate, total_steps=steps, pct_start=warmup)
     best, best_weights = float("inf"), None
     for epoch in range(1, epochs + 1):
         model.train()

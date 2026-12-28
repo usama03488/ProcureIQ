@@ -104,7 +104,8 @@ def train_fields(args) -> int:
     def split(name):
         return [d for d in documents if d.split == name and d.layout != args.exclude_layout]
 
-    train(split("train"), split("validation"), pages, args.epochs).save(args.out)
+    train(split("train"), split("validation"), pages, args.epochs, args.learning_rate, args.batch_size,
+          args.weight_decay, args.warmup, args.seed).save(args.out)
     print(f"Saved {args.out}")
     return 0
 
@@ -208,7 +209,12 @@ def main(argv=None) -> int:
             p.add_argument("--workers", type=int, default=6)
         elif name == "train-fields":
             p.add_argument("--out", type=Path, default=config.FIELD_MODEL)
-            p.add_argument("--epochs", type=int, default=2)
+            p.add_argument("--epochs", type=int, default=2, help="passes over the training documents")
+            p.add_argument("--learning-rate", type=float, default=5e-5, help="highest learning rate")
+            p.add_argument("--batch-size", type=int, default=8, help="lower this if the GPU runs out of memory")
+            p.add_argument("--weight-decay", type=float, default=0.01)
+            p.add_argument("--warmup", type=float, default=0.1, help="share of training spent raising the learning rate")
+            p.add_argument("--seed", type=int, default=0)
             p.add_argument("--exclude-layout", type=int, help="leave a layout out, to test on it later")
         else:
             p.add_argument("--split", default="test", choices=["train", "validation", "test", "all"])
