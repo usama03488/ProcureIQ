@@ -7,6 +7,7 @@ from procureiq.extraction.document import ExtractedDocument, LineItem, Tag, buil
 from procureiq.extraction.evaluate import score
 from procureiq.extraction.model import page_words, word_labels
 from procureiq.extraction.parse import parse_date, parse_document_no, parse_number
+from procureiq.extraction.pipeline import unconfirmed
 from procureiq.extraction.rules import tag_with_rules
 from procureiq.vision.dataset import load_documents
 from procureiq.vision.doctype import type_from_text
@@ -97,3 +98,14 @@ def test_disagreements_ignore_values_only_one_method_found():
     a = ExtractedDocument("invoice", total=100, tax=18, lines=[LineItem("Box", 2, 5, 10)])
     b = ExtractedDocument("invoice", total=190, tax=None, lines=[LineItem("Box", 3, 5, 10)])
     assert disagreements(a, b) == ["methods disagree on total: 100 or 190", "methods disagree on line 1 quantity: 2 or 3"]
+
+
+def test_number_and_date_need_a_clear_reading_by_both_methods():
+    clear = {"document_no": 0.99, "document_date": 0.99}
+    model = ExtractedDocument("invoice", document_no="INV-7", document_date="2025-01-02", confidence=clear)
+    rules = ExtractedDocument("invoice", document_no="INV-7", document_date="2025-01-02")
+    assert unconfirmed(model, rules) == []
+    model.confidence = clear | {"document_no": 0.6}
+    assert unconfirmed(model, rules) == ["document_no is not clearly readable"]
+    model.confidence, rules.document_date = clear, None
+    assert unconfirmed(model, rules) == ["document_date was found by only one method"]

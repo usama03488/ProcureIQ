@@ -28,8 +28,13 @@ def load_cache(path: Path) -> dict[str, Page]:
                 for r in map(json.loads, rows)}
 
 
-def build_cache(documents, path: Path, workers: int = 6, log=print) -> int:
-    """Read the documents that are not in the cache yet. Safe to stop and run again."""
+def build_cache(documents, path: Path, workers: int = 6, again: bool = False, log=print) -> int:
+    """Read the documents that are not in the cache yet. Safe to stop and run again.
+
+    Use again=True after changing the OCR, to replace what was read before.
+    """
+    if again:
+        Path(path).unlink(missing_ok=True)
     done = load_cache(path).keys()
     todo = [d for d in documents if d.document_id not in done]
     if not todo:

@@ -13,6 +13,7 @@ class Tag:
     label: str
     text: str
     bbox: tuple[float, float, float, float]
+    confidence: float = 1.0  # how sure the OCR was of this text
 
     @property
     def y(self):
@@ -38,6 +39,7 @@ class ExtractedDocument:
     subtotal: int | float | None = None
     tax: int | float | None = None
     total: int | float | None = None
+    confidence: dict[str, float] = field(default_factory=dict)  # how sure the OCR was of each header field
 
     def problems(self) -> list[str]:
         """Reasons for a person to look. A supplier's own arithmetic error shows up here too, so never auto-correct."""
@@ -104,10 +106,16 @@ def build_document(document_type: str | None, tags: list[Tag]) -> ExtractedDocum
 
     def header(label):
         # If a field was found in several places, use the topmost one that can be understood.
-        found = (value(label, row) for row in _rows([t for t in tags if t.label == label]))
-        return next((v for v in found if v is not None), None)
+        for row in _rows([t for t in tags if t.label == label]):
+            found = value(label, row)
+            if found is not None:
+                confidence[label] = min(t.confidence for t in row)
+                return found
+        return None
 
+    confidence = {}
     document = ExtractedDocument(document_type, **{k: header(k) for k in LABELS if k not in LINE_LABELS})
+    document.confidence = confidence
     for row in _rows([t for t in tags if t.label in LINE_LABELS]):
         document.lines.append(LineItem(**{k: value(k, row) for k in LINE_LABELS}))
     return document

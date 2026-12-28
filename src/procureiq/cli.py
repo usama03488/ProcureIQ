@@ -1,4 +1,4 @@
-"""Command line: procureiq import | check | evaluate | train-doctype | evaluate-vision | read |
+"""Command line: procureiq import | check | evaluate | train-ocr | train-doctype | evaluate-vision | read |
 read-all | train-fields | evaluate-fields | extract |
 match | evaluate-matching |
 verify | evaluate-verification"""
@@ -83,8 +83,28 @@ def read_all(args) -> int:
     from .vision.cache import build_cache
     from .vision.dataset import DATASETS
 
-    count = build_cache(list(DATASETS[args.dataset](args.data)), args.data / "ocr.jsonl", args.workers)
+    count = build_cache(list(DATASETS[args.dataset](args.data)), args.data / "ocr.jsonl", args.workers, args.again)
     print(f"Read {count} documents. Text saved in {args.data / 'ocr.jsonl'}")
+    return 0
+
+
+def train_ocr(args) -> int:
+    import torch
+    from rapidocr import EngineType, ModelType, RapidOCR
+
+    from .vision.finetune import HELD_OUT_FONTS, fine_tune, make_lines
+    from .vision.ocr import BASE_MODEL
+
+    print(f"Making {args.lines:,} training lines")
+    lines, validation = make_lines(args.lines, args.seed + 1), make_lines(1000, args.seed + 2, HELD_OUT_FONTS)
+    engine = RapidOCR(params={"Global.log_level": "error", "Rec.engine_type": EngineType.TORCH,
+                              "Rec.model_type": ModelType(args.size),
+                              "EngineConfig.torch.use_cuda": torch.cuda.is_available()})
+    weights = fine_tune(engine, lines, validation, args.epochs, args.learning_rate, args.batch_size, args.seed)
+    args.out.mkdir(parents=True, exist_ok=True)
+    path = args.out / f"{BASE_MODEL.format(size=args.size)}.pth"
+    torch.save(weights, path)
+    print(f"Saved {path}")
     return 0
 
 
@@ -258,7 +278,7 @@ def evaluate_matching(args) -> int:
     return 0
 
 
-MODEL_COMMANDS = {"verify": verify, "evaluate-verification": evaluate_verification, "match": match, "evaluate-matching": evaluate_matching,
+MODEL_COMMANDS = {"train-ocr": train_ocr, "verify": verify, "evaluate-verification": evaluate_verification, "match": match, "evaluate-matching": evaluate_matching,
                    "train-doctype": train_doctype, "evaluate-vision": evaluate_vision, "read": read,
                    "read-all": read_all, "train-fields": train_fields, "evaluate-fields": evaluate_fields,
                    "extract": extract}
@@ -280,6 +300,14 @@ def main(argv=None) -> int:
     p.add_argument("--out", type=Path, default=config.DOCTYPE_MODEL)
     p.add_argument("--epochs", type=int, default=10)
     p.add_argument("--exclude-layout", type=int, help="leave a layout out, to test on it later")
+    p = commands.add_parser("train-ocr", help="fine-tune the text recogniser on poor scans")
+    p.add_argument("--size", default="medium", choices=["small", "medium"])
+    p.add_argument("--lines", type=int, default=40000, help="training lines to make")
+    p.add_argument("--epochs", type=int, default=2)
+    p.add_argument("--learning-rate", type=float, default=3e-4)
+    p.add_argument("--batch-size", type=int, default=12, help="lower this if the GPU runs out of memory")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--out", type=Path, default=config.OCR_MODEL_DIR)
     p = commands.add_parser("evaluate-vision", help="score text reading and document type")
     p.add_argument("--data", type=Path, default=config.DATA_DIR)
     p.add_argument("--dataset", default="procureiq", help="dataset format, see vision/dataset.py")
@@ -301,6 +329,7 @@ def main(argv=None) -> int:
         p.add_argument("--dataset", default="procureiq", help="dataset format, see vision/dataset.py")
         if name == "read-all":
             p.add_argument("--workers", type=int, default=6)
+            p.add_argument("--again", action="store_true", help="replace the saved text, for example after train-ocr")
         elif name == "train-fields":
             p.add_argument("--out", type=Path, default=config.FIELD_MODEL)
             p.add_argument("--epochs", type=int, default=2, help="passes over the training documents")

@@ -81,15 +81,38 @@ with new suppliers: 30 purchases for each exception and 120 correct ones.
 
 | Outcome | Normal images | Very poor scans |
 |---|---|---|
-| Exceptions caught by the right check | 180 of 180 | 4 of 180 |
-| Exceptions sent to a person for another reason | 0 | 176 |
+| Exceptions caught by the right check | 180 of 180 | 17 of 180 |
+| Exceptions sent to a person for another reason | 0 | 163 |
 | Exceptions missed | 0 | 0 |
-| Correct purchases cleared | 120 of 120 | 2 of 120 |
+| Correct purchases cleared | 117 of 120 | 5 of 120 |
+| Correct purchases sent to a person | 3 | 114 |
+| Correct purchases wrongly flagged | 0 | 1 |
 
 - **One fix came from this set:** the first run caught 178, sent 2 to a person and held back 2 correct purchases, because
   a comma in some dates was read as a dot. The normal scores after that fix are therefore slightly optimistic.
 - **Very poor scans** are about half the normal resolution, with blur, noise and heavy compression. The system fails
-  safely on them but saves no work. Next steps would be a minimum scan quality, or image clean-up before reading.
+  safely on them but saves little work. The next step is a minimum scan quality, with a request to scan again.
+
+## Reading poor scans
+A second text recogniser (PP-OCRv6 medium, fine-tuned on 40,000 generated and damaged text lines) re-reads uncertain
+lines, but only on pages where the standard reader's average confidence is below 0.98.
+
+| 335 very poor scans | Standard reader | With the second recogniser |
+|---|---|---|
+| Values read fully correctly | 37% | 61.6% |
+| Documents with every value correct | 0% | 1.8% |
+| Exceptions caught | 4 of 180 | 17 of 180 |
+| Correct purchases cleared | 2 of 120 | 5 of 120 |
+| Correct purchases wrongly flagged | 3 of 120 | 1 of 120 |
+
+- **Weakest fields:** item names (14%), invoice numbers (46%) and order numbers (57%).
+- **Number and date check:** nothing else on the page confirms the invoice number and date, and a misread number could hide
+  a duplicate. An invoice goes to a person if either is unclear, or was found by only one of the two methods. This holds
+  back 3 of 120 correct purchases on normal images.
+- **Why good pages are left alone:** re-reading uncertain lines on every page misspelled 21 more supplier and item names on the
+  335 normal invoices. The page cut-off was added after seeing this, but its value came from the training images and
+  separate tuning scans. It does not change the poor-scan results.
+- **How it was tested:** settings were chosen on 88 other poor scans. The 335 were scored once with the new reader.
 
 ## Model scores
 Loss is cross-entropy, where lower is better.
@@ -98,7 +121,7 @@ Loss is cross-entropy, where lower is better.
 |---|---|---|---|
 | Field model (LayoutLM) | 197 test images | 0.00051 | 100% of 10,613 words |
 | Field model (LayoutLM) | 335 invoices, new suppliers | 0.00056 | 100% of 19,196 words |
-| Field model (LayoutLM) | 335 very poor scans | 0.34563 | 91.7% of 15,292 words |
+| Field model (LayoutLM) | 335 very poor scans | 0.08928 | 97.8% of 16,350 words |
 | Document type classifier | 197 test images | 0.00001 | 100% |
 
 These score the labels given to words, not whether the OCR read the words correctly.

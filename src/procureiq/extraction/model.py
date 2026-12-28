@@ -23,6 +23,7 @@ class Word:
     text: str
     bbox: tuple[float, float, float, float]           # on the straightened page
     original_bbox: tuple[float, float, float, float]  # on the image as supplied
+    confidence: float = 1.0
 
 
 def page_words(page) -> list[Word]:
@@ -44,7 +45,7 @@ def page_words(page) -> list[Word]:
                 a, b = start / len(upright.text), (start + len(text)) / len(upright.text)
                 boxes = [(x0 + a * (x1 - x0), y0, x0 + b * (x1 - x0), y1)
                          for x0, y0, x1, y1 in (upright.bbox, original.bbox)]
-                words.append(Word(text, *boxes))
+                words.append(Word(text, *boxes, upright.confidence))
                 start += len(text)
     return words
 
@@ -121,7 +122,7 @@ class FieldTagger:
                     seen.add(w)
                     label = CLASSES[int(predicted[i, t])]
                     if label != "other":
-                        tags.append(Tag(label, page[w].text, page[w].bbox))
+                        tags.append(Tag(label, page[w].text, page[w].bbox, page[w].confidence))
                 results.append(tags)
         return results
 

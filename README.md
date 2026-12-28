@@ -32,6 +32,7 @@ The dataset is not in Git. Extract the `data` folder from `ProcureIQ_dataset.zip
     procureiq evaluate-vision            # score text reading and document type on the test images
     procureiq read data/images/DOC-01675.jpg   # show the text on one document
     procureiq read-all                   # read every image once and save the text (about 15 minutes)
+    procureiq train-ocr                  # train the second text reader, used on poor scans (about 25 minutes on a GPU)
     procureiq train-fields               # train the field extraction model
     procureiq evaluate-fields            # score the rules and the model on the test images
     procureiq extract data/images/DOC-01675.jpg   # get the fields from one document, as JSON
@@ -50,7 +51,10 @@ To score another dataset, add a converter to `DATASETS` in `src/procureiq/vision
     python scripts/generate_data.py --purchases 1600 --seed 2027 --verification-set 30 --out data/verify_normal
     procureiq read-all --data data/verify_normal
 
-Add `--poor-scans` and another `--out` folder for the hard version.
+Add `--poor-scans` and another `--out` folder for the hard version, which takes about 12 minutes to read.
+
+Trained models are not in Git. Without `train-ocr`, poor scans are read by the standard reader only. After training it,
+run `read-all --again` to replace text that was saved earlier.
 
 ## Layout
 | Path | Contents |
