@@ -8,7 +8,7 @@ arithmetic and control checks, and people make the approvals.
 | 1. Foundation (built) | Database, CSV import, labelled image loader | - | All records load with links intact |
 | 2. Control checks (built) | 12 rules, scored against the labels | Rules | Every planted exception found, no false alarms |
 | 3. Read documents (built) | Classify the document type, straighten scans, detect and read text | Computer vision | Type accuracy and text error rate reported for clean and scanned images |
-| 4. Understand documents | Turn text and its position into fields and line items | NLP and layout | Accuracy reported for each field, including on an unseen layout |
+| 4. Understand documents (built) | Turn text and its position into fields and line items | NLP and layout | Accuracy reported for each field, including on an unseen layout |
 | 5. Match text | Link item and supplier names that are written differently | NLP (text similarity) | Precision and recall reported on reworded names |
 | 6. Verify invoices | Run the control checks on extracted values | CV, NLP and rules | We know which exceptions survive reading errors |
 | 7. Application | Requests, approvals, quotation comparison, document review screen | Streamlit | A request can go from draft to a verified invoice |
@@ -17,8 +17,8 @@ arithmetic and control checks, and people make the approvals.
 ## Model approach
 - **Document type:** use the printed heading first. Use the fine-tuned image classifier when no heading is found, and
   send the document to a person when the two disagree. See the stage 3 results for why.
-- **Fields:** start with OCR plus label and position rules as the baseline. Then fine-tune a layout-aware model that
-  labels each word (supplier, date, total and so on), and keep it only if it beats the baseline.
+- **Fields:** use the fine-tuned layout-aware model (LayoutLM, MIT licence). Label and position rules cross-check it, and a
+  person looks when the two disagree or the sums do not add up. See the stage 4 results for why.
 - **Unseen layouts:** train on layouts 0-3 and test on layout 5. Purchase orders only use layout 4, so report them
   separately.
 
@@ -38,6 +38,22 @@ Measured on the 197 test images, which were not used for training or tuning.
 - **Straightening:** made little difference to accuracy at these small tilts (under 2 degrees).
 
 These images are clean and computer-made. Expect lower scores on real scans.
+
+## Stage 4 results
+Share of documents with every value extracted correctly, starting from the OCR text.
+
+| Test | Rules | Model |
+|---|---|---|
+| 197 test images, known layouts | 100% | 100% |
+| 207 layout 5 documents, layout and its wording unseen by both | 0% | 100% |
+| Printed labels replaced with invented wording (159 known-layout and 207 layout 5 documents) | 0% | 0% |
+
+- **Unseen layout:** the rules missed every total and 31% of document numbers, because they did not know the wording.
+- **Invented wording:** a deliberately hard test, with labels such as "Voucher" for "Invoice No". The rules found only the
+  supplier name reliably. The model still read line items, dates and tax correctly, but missed every subtotal and
+  reported it as the total. Each of these documents is flagged for a person.
+- **Limits:** the layouts share one basic structure, and the rules were written with the known layouts in view. Neither
+  score says much about real scans.
 
 ## Data gaps to close
 - The image test split has few purchases with exceptions. Generate more images before stage 6.

@@ -1,8 +1,11 @@
-"""Command line: procureiq import | check | evaluate | train-doctype | evaluate-vision | read"""
+"""Command line: procureiq import | check | evaluate | train-doctype | evaluate-vision | read |
+read-all | train-fields | evaluate-fields | extract"""
 import argparse
 import csv
+import json
 import sys
 from collections import Counter
+from dataclasses import asdict
 from pathlib import Path
 
 from . import config
@@ -71,7 +74,99 @@ def read(args) -> int:
     return 0
 
 
-VISION_COMMANDS = {"train-doctype": train_doctype, "evaluate-vision": evaluate_vision, "read": read}
+def read_all(args) -> int:
+    from .vision.cache import build_cache
+    from .vision.dataset import DATASETS
+
+    count = build_cache(list(DATASETS[args.dataset](args.data)), args.data / "ocr.jsonl", args.workers)
+    print(f"Read {count} documents. Text saved in {args.data / 'ocr.jsonl'}")
+    return 0
+
+
+def _cached_documents(args):
+    from .vision.cache import load_cache
+    from .vision.dataset import DATASETS
+
+    documents, pages = list(DATASETS[args.dataset](args.data)), load_cache(args.data / "ocr.jsonl")
+    missing = sum(d.document_id not in pages for d in documents)
+    if missing:
+        print(f"{missing} documents have not been read yet. Run read-all first.", file=sys.stderr)
+        return None, None
+    return documents, pages
+
+
+def train_fields(args) -> int:
+    documents, pages = _cached_documents(args)
+    if documents is None:
+        return 1
+    from .extraction.model import train
+
+    def split(name):
+        return [d for d in documents if d.split == name and d.layout != args.exclude_layout]
+
+    train(split("train"), split("validation"), pages, args.epochs).save(args.out)
+    print(f"Saved {args.out}")
+    return 0
+
+
+def evaluate_fields(args) -> int:
+    documents, pages = _cached_documents(args)
+    if documents is None:
+        return 1
+    import pandas as pd
+
+    from .extraction.document import build_document
+    from .extraction.evaluate import documents_right, score, summarise
+    from .extraction.rules import tag_with_rules
+    from .vision.doctype import type_from_text
+
+    documents = [d for d in documents if args.split in ("all", d.split) and args.layout in (None, d.layout)]
+    if not documents:
+        print("No documents match.", file=sys.stderr)
+        return 1
+    pages = [pages[d.document_id] for d in documents]
+    kinds = [type_from_text(p.lines) for p in pages]
+    methods = {"rules": [tag_with_rules(p, k) for p, k in zip(pages, kinds)]}
+    if args.model.exists():
+        from .extraction.model import FieldTagger
+        methods["model"] = FieldTagger.load(args.model).tag(pages)
+    else:
+        print(f"No field model at {args.model}; run train-fields first.")
+    scores = {name: pd.DataFrame([row for d, k, t in zip(documents, kinds, tags) for row in score(d, build_document(k, t))])
+              for name, tags in methods.items()}
+    print(f"{len(documents)} documents\n\nShare of values extracted correctly:")
+    print(pd.DataFrame({n: summarise(rows).accuracy for n, rows in scores.items()}).to_string(float_format="{:.4f}".format))
+    for name, rows in scores.items():
+        print(f"Documents with every value correct, {name}: {documents_right(rows):.1%}")
+    if args.errors:
+        pd.concat([rows[~rows.correct].assign(method=n) for n, rows in scores.items()]).to_csv(args.errors, index=False)
+    return 0
+
+
+def extract(args) -> int:
+    from .extraction.document import build_document, disagreements
+    from .extraction.rules import tag_with_rules
+    from .vision.doctype import type_from_text
+    from .vision.ocr import OcrReader
+
+    if args.method != "rules" and not args.model.exists():
+        print(f"No field model at {args.model}. Run train-fields first, or use --method rules.", file=sys.stderr)
+        return 1
+
+    page = OcrReader().read_page(args.image)
+    kind = type_from_text(page.lines)
+    by_rules = document = build_document(kind, tag_with_rules(page, kind))
+    if args.method != "rules":
+        from .extraction.model import FieldTagger
+        document = build_document(kind, FieldTagger.load(args.model).tag([page])[0])
+    problems = document.problems() + (disagreements(document, by_rules) if args.method == "both" else [])
+    print(json.dumps(asdict(document) | {"problems": problems}, indent=2, ensure_ascii=False))
+    return 0
+
+
+VISION_COMMANDS = {"train-doctype": train_doctype, "evaluate-vision": evaluate_vision, "read": read,
+                   "read-all": read_all, "train-fields": train_fields, "evaluate-fields": evaluate_fields,
+                   "extract": extract}
 
 
 def main(argv=None) -> int:
@@ -103,6 +198,28 @@ def main(argv=None) -> int:
     p = commands.add_parser("read", help="read one document image")
     p.add_argument("image", type=Path)
     p.add_argument("--model", type=Path, default=config.DOCTYPE_MODEL)
+    for name, text in (("read-all", "read every image once and save the text"),
+                       ("train-fields", "train the field extraction model"),
+                       ("evaluate-fields", "score field extraction, rules against model")):
+        p = commands.add_parser(name, help=text)
+        p.add_argument("--data", type=Path, default=config.DATA_DIR)
+        p.add_argument("--dataset", default="procureiq", help="dataset format, see vision/dataset.py")
+        if name == "read-all":
+            p.add_argument("--workers", type=int, default=6)
+        elif name == "train-fields":
+            p.add_argument("--out", type=Path, default=config.FIELD_MODEL)
+            p.add_argument("--epochs", type=int, default=2)
+            p.add_argument("--exclude-layout", type=int, help="leave a layout out, to test on it later")
+        else:
+            p.add_argument("--split", default="test", choices=["train", "validation", "test", "all"])
+            p.add_argument("--layout", type=int, help="score only this layout")
+            p.add_argument("--model", type=Path, default=config.FIELD_MODEL)
+            p.add_argument("--errors", type=Path, help="write wrong values to this CSV file")
+    p = commands.add_parser("extract", help="extract the fields from one document image, as JSON")
+    p.add_argument("image", type=Path)
+    p.add_argument("--method", default="both", choices=["both", "model", "rules"],
+                   help="both: use the model, and report where the rules disagree")
+    p.add_argument("--model", type=Path, default=config.FIELD_MODEL)
     args = parser.parse_args(argv)
     if args.command in VISION_COMMANDS:
         sys.stdout.reconfigure(errors="replace")  # misread text can contain letters a Windows console cannot print

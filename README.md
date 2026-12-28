@@ -3,7 +3,8 @@
 An AI-powered procurement platform for purchase requests, quotation comparison, approvals, invoice verification and
 purchasing reports. It uses computer vision to read documents and NLP to understand them. Fixed rules check the results.
 
-**Status:** the database, control checks and text reading are built. Turning text into fields is next. See the
+**Status:** the database, control checks, text reading and field extraction are built. Matching reworded item and supplier
+names is next. See the
 [build plan](docs/plan.md).
 
 ## Setup
@@ -29,7 +30,11 @@ The dataset is not in Git. Extract the `data` folder from `ProcureIQ_dataset.zip
     procureiq evaluate                   # compare the findings with the labels
     procureiq train-doctype              # train the document type classifier
     procureiq evaluate-vision            # score text reading and document type on the test images
-    procureiq read data/images/DOC-01675.jpg   # read one document
+    procureiq read data/images/DOC-01675.jpg   # show the text on one document
+    procureiq read-all                   # read every image once and save the text (about 15 minutes)
+    procureiq train-fields               # train the field extraction model
+    procureiq evaluate-fields            # score the rules and the model on the test images
+    procureiq extract data/images/DOC-01675.jpg   # get the fields from one document, as JSON
     pytest                               # run the tests
 
 `procureiq import --reset` deletes everything in the database and loads the records again.
@@ -43,6 +48,7 @@ To score another dataset, add a converter to `DATASETS` in `src/procureiq/vision
 | src/procureiq/checks/ | The 12 control checks |
 | src/procureiq/evaluate.py | Scoring against the labels |
 | src/procureiq/vision/ | Straightening, text reading, document type and scoring |
+| src/procureiq/extraction/ | Fields and line items from text: rules, model, value clean-up and scoring |
 | scripts/ | Dataset generator and its checker |
 | docs/ | Build plan and dataset notes |
 

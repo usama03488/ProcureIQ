@@ -56,3 +56,9 @@ def map_points_back(points: np.ndarray, shape, angle: float) -> np.ndarray:
     """Convert points on a straightened image to positions on the original."""
     inverse = cv2.invertAffineTransform(_rotation(shape, angle))
     return np.asarray(points) @ inverse[:, :2].T + inverse[:, 2]
+
+
+def map_points_upright(points: np.ndarray, shape, angle: float) -> np.ndarray:
+    """Convert points on the original image to positions on the straightened one."""
+    matrix = _rotation(shape, angle)
+    return np.asarray(points) @ matrix[:, :2].T + matrix[:, 2]
