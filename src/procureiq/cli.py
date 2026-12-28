@@ -1,5 +1,6 @@
 """Command line: procureiq import | check | evaluate | train-doctype | evaluate-vision | read |
-read-all | train-fields | evaluate-fields | extract"""
+read-all | train-fields | evaluate-fields | extract |
+match | evaluate-matching"""
 import argparse
 import csv
 import json
@@ -15,7 +16,7 @@ from .importer import import_records
 from .models import make_engine
 
 
-# Vision imports stay inside the functions so the other commands start fast and work without the vision packages.
+# Model imports stay inside the functions so the other commands start fast and work without the model packages.
 def train_doctype(args) -> int:
     from .vision.dataset import load_documents
     from .vision.doctype import train
@@ -165,7 +166,50 @@ def extract(args) -> int:
     return 0
 
 
-VISION_COMMANDS = {"train-doctype": train_doctype, "evaluate-vision": evaluate_vision, "read": read,
+def _known_names(args):
+    import pandas as pd
+
+    records = args.data / "records"
+    return (sorted(pd.read_csv(records / "po_lines.csv").item.unique()),
+            sorted(pd.read_csv(records / "suppliers.csv").name.unique()))
+
+
+def match(args) -> int:
+    from .matching.matcher import ItemMatcher, SupplierMatcher
+
+    items, suppliers = _known_names(args)
+    matcher = SupplierMatcher(suppliers) if args.supplier else ItemMatcher(items)
+    for m in matcher.match(args.names):
+        print(f"{m.name}  ->  {m.best or 'nothing similar'}  ({m.score:.2f}, {'matched' if m.accepted else 'ask a person'})")
+    return 0
+
+
+def evaluate_matching(args) -> int:
+    import pandas as pd
+
+    from .matching.evaluate import score_matches, supplier_variants
+    from .matching.matcher import ItemMatcher, SupplierMatcher
+
+    items, suppliers = _known_names(args)
+    names = pd.read_csv(args.names, keep_default_na=False)
+    names = names[names.split == args.split]
+    matches = ItemMatcher(items).match(list(names.written_as))
+    # Every other suffix of a known supplier's first word is a different company, and must not match.
+    firms = {s.split()[0] for s in suppliers}
+    others = sorted({f"{f} {s.split()[1]}" for f in firms for s in suppliers} - set(suppliers))
+    variants = [(v, s) for s in suppliers for v in supplier_variants(s)] + [(o, "") for o in others]
+    found = SupplierMatcher(suppliers).match([v for v, _ in variants])
+    print(pd.DataFrame({f"items ({args.split})": score_matches(matches, names.item),
+                        "suppliers": score_matches(found, [t for _, t in variants])}, dtype=object).to_string())
+    if args.errors:
+        pd.DataFrame([dict(written_as=m.name, expected=t, best=m.best, score=m.score, accepted=m.accepted)
+                      for m, t in [*zip(matches, names.item), *zip(found, (t for _, t in variants))]
+                      if m.accepted != bool(t) or (t and m.best != t)]).to_csv(args.errors, index=False)
+    return 0
+
+
+MODEL_COMMANDS = {"match": match, "evaluate-matching": evaluate_matching,
+                   "train-doctype": train_doctype, "evaluate-vision": evaluate_vision, "read": read,
                    "read-all": read_all, "train-fields": train_fields, "evaluate-fields": evaluate_fields,
                    "extract": extract}
 
@@ -221,15 +265,24 @@ def main(argv=None) -> int:
             p.add_argument("--layout", type=int, help="score only this layout")
             p.add_argument("--model", type=Path, default=config.FIELD_MODEL)
             p.add_argument("--errors", type=Path, help="write wrong values to this CSV file")
+    p = commands.add_parser("match", help="find the known item or supplier a name refers to")
+    p.add_argument("names", nargs="+")
+    p.add_argument("--supplier", action="store_true", help="the names are suppliers, not items")
+    p.add_argument("--data", type=Path, default=config.DATA_DIR)
+    p = commands.add_parser("evaluate-matching", help="score name matching on reworded names")
+    p.add_argument("--data", type=Path, default=config.DATA_DIR)
+    p.add_argument("--names", type=Path, default=Path("datasets/item_names.csv"))
+    p.add_argument("--split", default="test", choices=["tuning", "test"])
+    p.add_argument("--errors", type=Path, help="write unmatched and wrongly matched names to this CSV file")
     p = commands.add_parser("extract", help="extract the fields from one document image, as JSON")
     p.add_argument("image", type=Path)
     p.add_argument("--method", default="both", choices=["both", "model", "rules"],
                    help="both: use the model, and report where the rules disagree")
     p.add_argument("--model", type=Path, default=config.FIELD_MODEL)
     args = parser.parse_args(argv)
-    if args.command in VISION_COMMANDS:
+    if args.command in MODEL_COMMANDS:
         sys.stdout.reconfigure(errors="replace")  # misread text can contain letters a Windows console cannot print
-        return VISION_COMMANDS[args.command](args)
+        return MODEL_COMMANDS[args.command](args)
     engine = make_engine(args.db)
 
     if args.command == "import":

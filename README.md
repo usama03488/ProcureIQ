@@ -3,8 +3,8 @@
 An AI-powered procurement platform for purchase requests, quotation comparison, approvals, invoice verification and
 purchasing reports. It uses computer vision to read documents and NLP to understand them. Fixed rules check the results.
 
-**Status:** the database, control checks, text reading and field extraction are built. Matching reworded item and supplier
-names is next. See the
+**Status:** the database, control checks, text reading, field extraction and name matching are
+built. Checking invoices from their images is next. See the
 [build plan](docs/plan.md).
 
 ## Setup
@@ -35,6 +35,8 @@ The dataset is not in Git. Extract the `data` folder from `ProcureIQ_dataset.zip
     procureiq train-fields               # train the field extraction model
     procureiq evaluate-fields            # score the rules and the model on the test images
     procureiq extract data/images/DOC-01675.jpg   # get the fields from one document, as JSON
+    procureiq match "Breaker 32 Amp"     # find the known item a name refers to (--supplier for suppliers)
+    procureiq evaluate-matching          # score name matching on reworded names
     pytest                               # run the tests
 
 `procureiq import --reset` deletes everything in the database and loads the records again.
@@ -49,6 +51,8 @@ To score another dataset, add a converter to `DATASETS` in `src/procureiq/vision
 | src/procureiq/evaluate.py | Scoring against the labels |
 | src/procureiq/vision/ | Straightening, text reading, document type and scoring |
 | src/procureiq/extraction/ | Fields and line items from text: rules, model, value clean-up and scoring |
+| src/procureiq/matching/ | Matching reworded item and supplier names |
+| datasets/item_names.csv | Reworded item names for tuning and testing |
 | scripts/ | Dataset generator and its checker |
 | docs/ | Build plan and dataset notes |
 

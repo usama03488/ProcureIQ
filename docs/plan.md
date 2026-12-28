@@ -9,7 +9,7 @@ arithmetic and control checks, and people make the approvals.
 | 2. Control checks (built) | 12 rules, scored against the labels | Rules | Every planted exception found, no false alarms |
 | 3. Read documents (built) | Classify the document type, straighten scans, detect and read text | Computer vision | Type accuracy and text error rate reported for clean and scanned images |
 | 4. Understand documents (built) | Turn text and its position into fields and line items | NLP and layout | Accuracy reported for each field, including on an unseen layout |
-| 5. Match text | Link item and supplier names that are written differently | NLP (text similarity) | Precision and recall reported on reworded names |
+| 5. Match text (built) | Link item and supplier names that are written differently | NLP (text similarity) | Precision and recall reported on reworded names |
 | 6. Verify invoices | Run the control checks on extracted values | CV, NLP and rules | We know which exceptions survive reading errors |
 | 7. Application | Requests, approvals, quotation comparison, document review screen | Streamlit | A request can go from draft to a verified invoice |
 | 8. Reports and launch | Spend and exception reports, questions in plain language, deployment | NLP | Live demo and published results |
@@ -55,10 +55,28 @@ Share of documents with every value extracted correctly, starting from the OCR t
 - **Limits:** the layouts share one basic structure, and the rules were written with the known layouts in view. Neither
   score says much about real scans.
 
+## Stage 5 results
+Item matching averages spelling and meaning (all-MiniLM-L6-v2, Apache 2.0 licence), and never matches names with
+conflicting sizes. Supplier matching compares spelling only. Uncertain names go to a person with a suggestion.
+
+`datasets/item_names.csv` holds 192 rewordings of the 48 items and 40 names of other goods, all written by hand for this
+project. Half the items were used for tuning. These results are for the other half and for generated supplier variants.
+
+| Measure | Items | Suppliers |
+|---|---|---|
+| Closest known name is the right one | 94% of 96 | 100% of 240 |
+| Matched automatically and correctly | 62% (60) | 100% (240) |
+| Matched automatically but wrong | 1 | 0 |
+| Unknown names wrongly matched | 0 of 20 | 0 of 48 |
+
+- **The wrong match:** "Headed paper ream" was matched to "A4 paper ream" instead of "Letterhead ream".
+- **Known gap:** converted units, such as "1.5 kVA" for "1500VA", are treated as a different size.
+- **Limits:** the item set is small. The supplier variants were generated from patterns the matcher was built to handle,
+  so real supplier names will score lower.
+
 ## Data gaps to close
 - The image test split has few purchases with exceptions. Generate more images before stage 6.
 - Quotation images do not show delivery days or payment terms. Extend the generator, or enter them by hand.
-- Item names are spelled the same everywhere. Stage 5 needs reworded names to be a fair test.
 - All images are computer-made. Test real scans separately before claiming real-world accuracy.
 
 ## Known limit
