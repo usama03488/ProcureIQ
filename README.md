@@ -3,9 +3,56 @@
 An AI-powered procurement platform for purchase requests, quotation comparison, approvals, invoice verification and
 purchasing reports. It uses computer vision to read documents and NLP to understand them. Fixed rules check the results.
 
-**Status:** the database, control checks, text reading, field extraction, name matching and
-invoice checking from images are built, with a Streamlit application that also has reports and answers questions in plain language. See the
-[build plan](docs/plan.md).
+**[Open the live demo](https://procureiq-usama.streamlit.app)**. It uses made-up data and has no login, so please do not upload
+real documents. If it is asleep, press the button to wake it. The first document can take a few minutes, while the models load.
+
+![An invoice was read, and the check found that a price is 10% higher than ordered](docs/images/invoices.png)
+
+*The application read this invoice image and found that the chairs were billed at 10% more than the order says.*
+
+## What it does
+| Page | Purpose |
+|---|---|
+| Requests | Say what is needed and why, and follow the purchase |
+| Quotations | Read each supplier's quotation from an image or PDF, and compare them |
+| Approvals | A manager approves or rejects the order. Nobody can approve their own request, or go above their limit |
+| Goods received | Record what arrived |
+| Invoices | Read the invoice, and compare it with the order and the goods received |
+| Reports | Spending, problems, quotations and time taken |
+| Ask | Answers to questions such as "How much did IT spend on furniture in March 2025?" |
+
+## Try it
+1. In **Requests**, choose a category, say what it is for, add an item and a quantity, and press **Submit**.
+2. In **Quotations**, choose **Make a sample** and press **Make and read**. Fill in the delivery days and payment terms, and press
+   **Add quotation**. Do this for two or three suppliers, choose one, and press **Send for approval**.
+3. In the sidebar, change **You are** to a CFO. In **Approvals**, press **Approve and issue the order**.
+4. In **Goods received**, press **Record what arrived**.
+5. In **Invoices**, choose **Make a sample**, pick something that should be wrong with it, and press **Make and read**. The page shows
+   what the check found. Accept or reject the invoice.
+6. Look at **Reports**, or type a question in **Ask**.
+
+| | |
+|---|---|
+| ![Prices read from a quotation image](docs/images/reading.png)<br>Prices read from a quotation image | ![Three quotations side by side](docs/images/quotations.png)<br>Quotations compared |
+| ![An order waiting for approval](docs/images/approvals.png)<br>An order waiting for approval | ![Spending by month](docs/images/reports.png)<br>Reports |
+| ![The top five suppliers, as the answer to a question](docs/images/ask.png)<br>A question in plain language | |
+
+## How it works
+1. **Computer vision:** OpenCV straightens the scan, and RapidOCR reads the text. A second text reader, trained for this project,
+   helps with poor scans.
+2. **NLP:** a fine-tuned LayoutLM model finds the supplier, dates, items and totals from the words and where they are on the page. A small
+   sentence model (MiniLM) links items that are worded differently.
+3. **Fixed rules:** 12 checks look for problems such as repeated invoices, changed prices and missing approvals. All sums are done in plain code.
+4. **People decide:** the application shows its doubts and never accepts an invoice by itself.
+
+| Tested on | Result |
+|---|---|
+| Invoice images with a planted problem, normal scans | 180 of 180 caught |
+| Correct invoice images, normal scans | 117 of 120 cleared, the others sent to a person |
+| 29 real invoice screenshots | 88% of values read correctly, tested on invoices left out of training |
+| 36 new questions in plain language | 29 handled correctly, 6 refused although they have an answer, 1 answered wrongly |
+
+The first two use made-up documents. Most very poor scans are sent to a person. The [build plan](docs/plan.md) has all the results, including the weak ones.
 
 ## Setup
 Needs Python 3.11 or later. On Windows PowerShell:
