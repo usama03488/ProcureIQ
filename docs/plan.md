@@ -11,8 +11,8 @@ arithmetic and control checks, and people make the approvals.
 | 4. Understand documents (built) | Turn text and its position into fields and line items | NLP and layout | Accuracy reported for each field, including on an unseen layout |
 | 5. Match text (built) | Link item and supplier names that are written differently | NLP (text similarity) | Precision and recall reported on reworded names |
 | 6. Verify invoices (built) | Run the control checks on extracted values | CV, NLP and rules | We know which exceptions survive reading errors |
-| 7. Application | Requests, approvals, quotation comparison, document review screen | Streamlit | A request can go from draft to a verified invoice |
-| 8. Reports and launch | Spend and exception reports, questions in plain language, deployment | NLP | Live demo and published results |
+| 7. Application (built) | Requests, approvals, quotation comparison, document review screen | Streamlit | A request can go from draft to a verified invoice |
+| 8. Reports and launch (reports and deployment built) | Spend and exception reports, questions in plain language, deployment | NLP | Live demo and published results |
 
 ## Model approach
 - **Document type:** use the printed heading first. Use the fine-tuned image classifier when no heading is found, and
@@ -165,6 +165,11 @@ Loss is cross-entropy, where lower is better.
 | Document type classifier | 197 test images | 0.00001 | 100% |
 
 These score the labels given to words, not whether the OCR read the words correctly.
+
+## Reports
+The reports page shows spending, problems found by the control checks, orders above the lowest quotation, and the days each
+step takes. It uses sums and counts, not a model, because exact answers are in the database. Tests compare its figures with
+ones worked out separately from the CSV files. Questions in plain language are not built yet.
 
 ## Data gaps to close
 - Quotation images do not show delivery days or payment terms. Extend the generator, or enter them by hand.

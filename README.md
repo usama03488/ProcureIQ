@@ -83,6 +83,7 @@ run `read-all --again` to replace text that was saved earlier.
 | src/procureiq/extraction/ | Fields and line items from text: rules, model, value clean-up and scoring |
 | src/procureiq/matching/ | Matching reworded item and supplier names |
 | src/procureiq/workflow.py, app/ | Requests, approvals and invoice decisions, and the screens for them |
+| src/procureiq/reports.py | Figures for the reports page |
 | src/procureiq/verification.py | Linking invoices to orders and checking them |
 | datasets/item_names.csv | Reworded item names for tuning and testing |
 | scripts/ | Dataset generator and its checker |

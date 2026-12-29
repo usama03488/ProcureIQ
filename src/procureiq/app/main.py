@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Employee
-from . import approvals, goods, invoices, quotations, requests
+from . import approvals, goods, invoices, quotations, reports, requests
 from .common import engine
 from .reading import reader
 from .setup import ready_models, wanted_models
@@ -25,7 +25,8 @@ def run():
         st.Page(quotations.page, title="Quotations", icon=":material/compare_arrows:", url_path="quotations"),
         st.Page(approvals.page, title="Approvals", icon=":material/task_alt:", url_path="approvals"),
         st.Page(goods.page, title="Goods received", icon=":material/inventory_2:", url_path="goods"),
-        st.Page(invoices.page, title="Invoices", icon=":material/receipt_long:", url_path="invoices")])
+        st.Page(invoices.page, title="Invoices", icon=":material/receipt_long:", url_path="invoices"),
+        st.Page(reports.page, title="Reports", icon=":material/bar_chart:", url_path="reports")])
     with Session(engine()) as session:
         people = {p.employee_id: p for p in session.scalars(select(Employee).order_by(Employee.name))}
     if not people:

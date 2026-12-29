@@ -251,3 +251,14 @@ def test_an_uploaded_pdf_waits_for_review(app):
     at.file_uploader[0].upload("bill.pdf", pdf(2), "application/pdf").run()
     press(at, "Read it")
     assert "only the first was read" in at.warning[0].value
+
+
+def test_reports_follow_the_choices_and_new_orders(app):
+    at = open_page(app, "reports", "Officer")
+    orders = lambda at: int(next(m for m in at.metric if m.label == "Orders").value.replace(",", ""))
+    before = orders(at)
+    ordered(app)
+    at.run()
+    assert not at.exception and orders(at) == before + 1
+    next(s for s in at.selectbox if s.label == "Category").set_value("Furniture").run()
+    assert not at.exception and 0 < orders(at) < before
