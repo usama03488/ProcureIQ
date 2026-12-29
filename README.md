@@ -4,7 +4,7 @@ An AI-powered procurement platform for purchase requests, quotation comparison, 
 purchasing reports. It uses computer vision to read documents and NLP to understand them. Fixed rules check the results.
 
 **Status:** the database, control checks, text reading, field extraction, name matching and
-invoice checking from images are built, with a Streamlit application. See the
+invoice checking from images are built, with a Streamlit application that also has reports and answers questions in plain language. See the
 [build plan](docs/plan.md).
 
 ## Setup
@@ -51,6 +51,7 @@ Cloud. Pushed code goes live by itself. For retrained models:
     procureiq train-real FOLDER --start models/fields_varied --out models/fields_new   # train on them, with a fair test
     procureiq match "Breaker 32 Amp"     # find the known item a name refers to (--supplier for suppliers)
     procureiq evaluate-matching          # score name matching on reworded names
+    procureiq evaluate-questions         # score how questions in plain language are understood
     procureiq verify INVOICE.jpg ...     # check invoice images against the records in the database
     procureiq evaluate-verification      # score the whole process, from image to exception
     pytest                               # run the tests
@@ -84,8 +85,10 @@ run `read-all --again` to replace text that was saved earlier.
 | src/procureiq/matching/ | Matching reworded item and supplier names |
 | src/procureiq/workflow.py, app/ | Requests, approvals and invoice decisions, and the screens for them |
 | src/procureiq/reports.py | Figures for the reports page |
+| src/procureiq/ask.py | Questions in plain language: what is meant, and the answer |
 | src/procureiq/verification.py | Linking invoices to orders and checking them |
 | datasets/item_names.csv | Reworded item names for tuning and testing |
+| datasets/questions.csv | Questions with their right meaning, for tuning and testing |
 | scripts/ | Dataset generator and its checker |
 | docs/ | Build plan and dataset notes |
 

@@ -1,6 +1,6 @@
 """Command line: procureiq import | check | evaluate | train-ocr | train-doctype | evaluate-vision | read |
 read-all | train-fields | evaluate-fields | extract | evaluate-real | train-real |
-match | evaluate-matching |
+match | evaluate-matching | evaluate-questions |
 verify | evaluate-verification"""
 import argparse
 import csv
@@ -339,7 +339,34 @@ def evaluate_matching(args) -> int:
     return 0
 
 
-MODEL_COMMANDS = {"train-ocr": train_ocr, "verify": verify, "evaluate-verification": evaluate_verification, "match": match, "evaluate-matching": evaluate_matching,
+def evaluate_questions(args) -> int:
+    import tempfile
+    from datetime import date
+
+    import pandas as pd
+
+    from . import ask, reports
+    from .app.setup import ready_engine
+    from .matching.meaning import MeaningEncoder
+
+    questions = pd.read_csv(args.questions)
+    questions = questions[questions.split.isin(args.split.split(","))]
+    if questions.empty:
+        print("No questions match.", file=sys.stderr)
+        return 1
+    with tempfile.TemporaryDirectory() as folder:  # the questions name what is in the demo records
+        engine = ready_engine(f"sqlite:///{(Path(folder) / 'questions.db').as_posix()}")
+        known = ask.Known.of(reports.orders(engine))
+        engine.dispose()
+    rows = ask.score(questions, ask.Asker(MeaningEncoder()), known, date.fromisoformat(args.today))
+    refused = rows.understood == "refuse"
+    print(f"{rows.right.sum()} of {len(rows)} right, {(~rows.right & refused).sum()} refused that have an answer, {(~rows.right & ~refused).sum()} misunderstood")
+    for row in rows[~rows.right].itertuples():
+        print(f"  {row.question}\n    expected:   {row.expected}\n    understood: {row.why or row.understood}")
+    return 0
+
+
+MODEL_COMMANDS = {"evaluate-questions": evaluate_questions, "train-ocr": train_ocr, "verify": verify, "evaluate-verification": evaluate_verification, "match": match, "evaluate-matching": evaluate_matching,
                    "train-doctype": train_doctype, "evaluate-vision": evaluate_vision, "read": read,
                    "read-all": read_all, "train-fields": train_fields, "evaluate-fields": evaluate_fields,
                    "extract": extract, "evaluate-real": evaluate_real, "train-real": train_real}
@@ -441,6 +468,10 @@ def main(argv=None) -> int:
     p.add_argument("--names", type=Path, default=Path("datasets/item_names.csv"))
     p.add_argument("--split", default="test", choices=["tuning", "test"])
     p.add_argument("--errors", type=Path, help="write unmatched and wrongly matched names to this CSV file")
+    p = commands.add_parser("evaluate-questions", help="score how questions in plain language are understood")
+    p.add_argument("--questions", type=Path, default=Path("datasets/questions.csv"))
+    p.add_argument("--split", default="tuning,test,test2,test3", help="one or more, with commas between them")
+    p.add_argument("--today", default="2026-12-29", help="the day the answers were written for")
     p = commands.add_parser("extract", help="extract the fields from one document image, as JSON")
     p.add_argument("image", type=Path)
     p.add_argument("--method", default="both", choices=["both", "rules"],

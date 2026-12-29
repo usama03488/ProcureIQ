@@ -1,0 +1,153 @@
+question,meaning,split
+How much did IT spend on furniture in March?,value;department=IT;category=Furniture;from=2025-03-01;to=2025-03-31,tuning
+What did we spend in total?,value,tuning
+Total spending by department,value;group=department,tuning
+Which supplier got the most money from us?,value;group=supplier;top=1,tuning
+Show me the top 5 suppliers,value;group=supplier;top=5,tuning
+How many orders did Marketing place in 2025?,orders;department=Marketing;from=2025-01-01;to=2025-12-31,tuning
+number of purchase orders per month,orders;group=month,tuning
+What is the average order value for packaging?,average;category=Packaging,tuning
+How many invoices were sent twice?,problems;problem=duplicate_invoice,tuning
+Which department has the most problems?,problems;group=department;top=1,tuning
+How many purchases had no approval in June 2025?,problems;problem=missing_approval;from=2025-06-01;to=2025-06-30,tuning
+What kinds of problems were found?,problems;group=problem,tuning
+How much extra did we pay by not taking the lowest quotation?,extra,tuning
+Which supplier cost us the most above the lowest quote?,extra;group=supplier;top=1,tuning
+How long does delivery take?,days;step=received,tuning
+How many days from request to order in Finance?,days;step=ordered;department=Finance,tuning
+How much did we spend on office suplies in Q2 2025?,value;category=Office supplies;from=2025-04-01;to=2025-06-30,tuning
+Spending with Rimzan Associates since July 2025,value;supplier=Rimzan Associates;from=2025-07-01,tuning
+Compare spending of IT and Marketing,value;department=IT|Marketing;group=department,tuning
+how much did it spend on printing,value;department=IT;category=Printing,tuning
+What did we order between 1 May 2025 and 15 May 2025?,value;from=2025-05-01;to=2025-05-15,tuning
+Which category do we buy least?,value;group=category;least=1,tuning
+How much are the duplicate invoices worth?,repeats,tuning
+Spend in the last 30 days,value;from=2026-11-30;to=2026-12-29,tuning
+Which month had the highest spending?,value;group=month;top=1,tuning
+How many orders were split to avoid the approval limit?,problems;problem=split_order,tuning
+How much did we spend on laptops?,refuse,tuning
+What is the weather in Lahore?,refuse,tuning
+Approve all waiting orders,refuse,tuning
+Who is the CEO?,refuse,tuning
+Will prices go up next year?,refuse,tuning
+How much did we spend with Barzeen?,refuse,tuning
+Spending excluding furniture,refuse,tuning
+Orders above 1 million rupees,refuse,tuning
+hello,refuse,tuning
+Delete the invoices from March,refuse,tuning
+How much money did the Operations department use on safety gear last year?,value;department=Operations;category=Safety gear;from=2025-01-01;to=2025-12-31,test
+total spend for October 2025,value;from=2025-10-01;to=2025-10-31,test
+What was our expenditure on electrical items in August?,value;category=Electrical;from=2025-08-01;to=2025-08-31,test
+Give me spending per category for Administration,value;department=Administration;group=category,test
+who are our three biggest suppliers,value;group=supplier;top=3,test
+Which department spends the most on IT equipment?,value;category=IT equipment;group=department;top=1,test
+monthly spending of the marketing team in 2025,value;department=Marketing;group=month;from=2025-01-01;to=2025-12-31,test
+How much have we bought from Kelmora Enterprises?,value;supplier=Kelmora Enterprises,test
+how much did we pay Qalbez Traders in the first quarter of 2025,value;supplier=Qalbez Traders;from=2025-01-01;to=2025-03-31,test
+Maintenence spending on machinery parts,value;department=Maintenance;category=Machinery parts,test
+What did admin spend on stationery in May 2025?,value;department=Administration;category=Office supplies;from=2025-05-01;to=2025-05-31,test
+Total value of orders placed before April 2025,value;to=2025-03-31,test
+How many orders were placed in September?,orders;from=2025-09-01;to=2025-09-30,test
+Count of orders by category,orders;group=category,test
+Which department placed the most orders?,orders;group=department;top=1,test
+How many times did we order from Dilvora Industries?,orders;supplier=Dilvora Industries,test
+number of orders for printing in Q4 2025,orders;category=Printing;from=2025-10-01;to=2025-12-31,test
+average order size by department,average;group=department,test
+On average how big is a furniture order?,average;category=Furniture,test
+How many purchases have problems?,problems,test
+Show problems by type for Operations,problems;department=Operations;group=problem,test
+How many times did someone approve their own request?,problems;problem=self_approval,test
+How many approvals went over the approver's limit in 2025?,problems;problem=approval_over_limit;from=2025-01-01;to=2025-12-31,test
+Which supplier has the most invoices at a different price?,problems;problem=price_mismatch;group=supplier;top=1,test
+invoices without goods receipt in IT,problems;department=IT;problem=missing_goods_receipt,test
+How many orders were created after the invoice?,problems;problem=po_after_invoice,test
+How many invoices don't add up?,problems;problem=invoice_total_error,test
+What is the value of invoices that were billed twice?,repeats,test
+How much more than the cheapest quotation did we pay in 2025?,extra;from=2025-01-01;to=2025-12-31,test
+What would we have saved by always choosing the cheapest quote?,extra,test
+extra cost over lowest quote by department,extra;group=department,test
+How long do suppliers take to deliver furniture?,days;step=received;category=Furniture,test
+How many days does it take to get an order placed after a request?,days;step=ordered,test
+How long until the invoice arrives after the goods?,days;step=invoiced,test
+Which department is slowest to place an order?,days;step=ordered;group=department;top=1,test
+Compare Furniture and Packaging spending in July 2025,value;category=Furniture|Packaging;group=category;from=2025-07-01;to=2025-07-31,test
+spending from 10 February 2025 to 20 March 2025,value;from=2025-02-10;to=2025-03-20,test
+Which supplier did we spend the least with?,value;group=supplier;least=1,test
+How much did we spend this year?,value;from=2026-01-01;to=2026-12-31,test
+What did we spend last month?,value;from=2026-11-01;to=2026-11-30,test
+How much did we spend on office chairs?,refuse,test
+What is the phone number of Kelmora Enterprises?,refuse,test
+Which employee requested the most orders?,refuse,test
+How much will we spend next month?,refuse,test
+Why did Operations spend so much in March?,refuse,test
+Reject the last invoice,refuse,test
+How much did we spend outside of IT?,refuse,test
+Which orders cost more than 5 million?,refuse,test
+Spending with Qalbez in 2025,refuse,test
+What is our budget for 2026?,refuse,test
+Which suppliers are in Karachi?,refuse,test
+Tell me a joke,refuse,test
+Is Rimzan Associates a good supplier?,refuse,test
+How much tax did we pay?,refuse,test
+Did spending go up compared to last year?,refuse,test
+total amount ordered by Finance in November 2025,value;department=Finance;from=2025-11-01;to=2025-11-30,test2
+How much money went to Zarvin Solutions between January and March 2025?,value;supplier=Zarvin Solutions;from=2025-01-01;to=2025-03-31,test2
+List spending on packaging for each department,value;category=Packaging;group=department,test2
+Top 3 categories by spending in the second half of 2025,value;group=category;top=3;from=2025-07-01;to=2025-12-31,test2
+Which vendor do we order from most often?,orders;group=supplier;top=1,test2
+how many furniture orders since 1 September 2025,orders;category=Furniture;from=2025-09-01,test2
+What's the typical cost of an IT equipment order?,average;category=IT equipment,test2
+purchases that were approved late in marketing,problems;department=Marketing;problem=late_approval,test2
+How many issues did we have in February 2025?,problems;from=2025-02-01;to=2025-02-28,test2
+Which month had the most missing approvals?,problems;problem=missing_approval;group=month;top=1,test2
+Were there any cases where we were billed for more than received?,problems;problem=quantity_mismatch,test2
+How much could Operations have saved with the lowest quotes?,extra;department=Operations,test2
+How long does it take from ordering to receiving goods for Electrical?,days;step=received;category=Electrical,test2
+Which supplier delivers fastest?,days;step=received;group=supplier;least=1,test2
+What is the total of repeated invoices in 2025?,repeats;from=2025-01-01;to=2025-12-31,test2
+elecrtical spending by month,value;category=Electrical;group=month,test2
+How much did maintenance and operations spend in Q3 2025?,value;department=Maintenance|Operations;group=department;from=2025-07-01;to=2025-09-30,test2
+How much stock of printer paper do we have?,refuse,test2
+Email this report to my manager,refuse,test2
+Which supplier is the cheapest for furniture?,refuse,test2
+Show orders under 100000,refuse,test2
+How many orders were not placed by IT?,refuse,test2
+What percentage of spending is furniture?,refuse,test2
+Who approved the biggest order?,refuse,test2
+How much did we spend in 2025 without tax?,refuse,test2
+How many orders for packaging did Finance make?,orders;category=Packaging;department=Finance,test3
+how many orders in total,orders,test3
+How often did Administration buy printing in 2025?,orders;category=Printing;department=Administration;from=2025-01-01;to=2025-12-31,test3
+Which category has the highest number of orders?,orders;group=category;top=1,test3
+Orders per department in December 2025,orders;group=department;from=2025-12-01;to=2025-12-31,test3
+Which department has the highest average order?,average;group=department;top=1,test3
+mean order value in October 2025,average;from=2025-10-01;to=2025-10-31,test3
+What do we normally spend per order on machinery parts?,average;category=Machinery parts,test3
+Our total bill for safety gear in 2025,value;category=Safety gear;from=2025-01-01;to=2025-12-31,test3
+How much did Marketing order from Miravon Solutions?,value;department=Marketing;supplier=Miravon Solutions,test3
+Top five suppliers for furniture,value;category=Furniture;group=supplier;top=5,test3
+spending in the last quarter of 2025 by month,value;group=month;from=2025-10-01;to=2025-12-31,test3
+Which team spent the least in June 2025?,value;group=department;least=1;from=2025-06-01;to=2025-06-30,test3
+What did we pay Lorqan Supplies up to 30 June 2025?,value;supplier=Lorqan Supplies;to=2025-06-30,test3
+How many duplicate invoices did IT get?,problems;department=IT;problem=duplicate_invoice,test3
+total value of duplicate invoices for Maintenance,repeats;department=Maintenance,test3
+How many purchases were approved by the requester himself?,problems;problem=self_approval,test3
+Which department splits orders the most?,problems;problem=split_order;group=department;top=1,test3
+Number of invoices with the wrong price in July 2025,problems;problem=price_mismatch;from=2025-07-01;to=2025-07-31,test3
+Which month had the fewest problems?,problems;group=month;least=1,test3
+Which category has the most errors?,problems;group=category;top=1,test3
+How much did we lose by not choosing the cheapest quotation in IT?,extra;department=IT,test3
+Which department paid the most above the lowest quotation?,extra;group=department;top=1,test3
+average delivery time for office supplies,days;step=received;category=Office supplies,test3
+How many days does Marketing need to place an order?,days;step=ordered;department=Marketing,test3
+Which supplier takes the longest to deliver?,days;step=received;group=supplier;top=1,test3
+How many suppliers do we have?,refuse,test3
+How many employees are in IT?,refuse,test3
+Which invoices are still unpaid?,refuse,test3
+What was the most expensive order?,refuse,test3
+How much did we spend on Fridays?,refuse,test3
+How many orders did we cancel?,refuse,test3
+Change the approval limit for supervisors,refuse,test3
+How much did IT spend compared to its budget?,refuse,test3
+Which department should buy less?,refuse,test3
+What did Ayesha order in May?,refuse,test3

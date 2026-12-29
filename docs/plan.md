@@ -12,7 +12,7 @@ arithmetic and control checks, and people make the approvals.
 | 5. Match text (built) | Link item and supplier names that are written differently | NLP (text similarity) | Precision and recall reported on reworded names |
 | 6. Verify invoices (built) | Run the control checks on extracted values | CV, NLP and rules | We know which exceptions survive reading errors |
 | 7. Application (built) | Requests, approvals, quotation comparison, document review screen | Streamlit | A request can go from draft to a verified invoice |
-| 8. Reports and launch (reports and deployment built) | Spend and exception reports, questions in plain language, deployment | NLP | Live demo and published results |
+| 8. Reports and launch (built) | Spend and exception reports, questions in plain language, deployment | NLP | Live demo and published results |
 
 ## Model approach
 - **Document type:** use the printed heading first. Use the fine-tuned image classifier when no heading is found, and
@@ -169,7 +169,29 @@ These score the labels given to words, not whether the OCR read the words correc
 ## Reports
 The reports page shows spending, problems found by the control checks, orders above the lowest quotation, and the days each
 step takes. It uses sums and counts, not a model, because exact answers are in the database. Tests compare its figures with
-ones worked out separately from the CSV files. Questions in plain language are not built yet.
+ones worked out separately from the CSV files.
+
+## Questions in plain language
+The Ask page answers questions such as "How much did IT spend on furniture in March?".
+
+1. Rules find dates, and match names with the records, also with typing mistakes.
+2. Clear words such as "how many" or "average" decide what is asked for. The sentence model from name matching (MiniLM)
+   decides when there are none, which was 12 of the 152 test questions. Nothing new was trained.
+3. A question with a word that is not understood is refused, because leaving the word out would answer a different question.
+4. The report code calculates the answer, and the page shows how the question was understood.
+
+Each set of questions was scored once before anything was changed because of it:
+
+| Set | Right at first sight | Wrong answers given |
+|---|---|---|
+| test | 51 of 55 (93%) | 1 |
+| test2 | 18 of 25 (72%) | 5 |
+| test3 | 29 of 36 (81%) | 1 |
+
+The other misses were refusals. After fixing the causes, all 152 questions are right, but that is no longer a fair test. All the
+questions were written by the developer, so real users will probably word some in ways that are refused. Collect their questions, and score them first.
+
+It cannot answer about single orders, unpaid invoices, budgets, tax, or more than one period at a time.
 
 ## Data gaps to close
 - Quotation images do not show delivery days or payment terms. Extend the generator, or enter them by hand.

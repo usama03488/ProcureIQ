@@ -253,6 +253,24 @@ def test_an_uploaded_pdf_waits_for_review(app):
     assert "only the first was read" in at.warning[0].value
 
 
+def test_ask_answers_refuses_and_follows_new_orders(app, monkeypatch):
+    monkeypatch.setattr("procureiq.app.ask.encoder", lambda: app.fake.encoder)
+    at = open_page(app, "ask", "Officer")
+    ask = lambda text: at.text_input[0].set_value(text).run()
+    ask("How many furniture orders?")
+    before = int(at.subheader[0].value.split()[0])
+    ordered(app)
+    at.run()
+    assert not at.exception and int(at.subheader[0].value.split()[0]) == before + 1 and "Furniture" in at.caption[-1].value
+    ask("How much did we spend on laptops?")
+    assert "laptops" in at.warning[0].value and not at.subheader
+    for question in ("Spending per month", "Which supplier did we spend the least with?", "How long does it take from request to invoice?", "How much did we spend in 2031?"):
+        ask(question)
+        assert not at.exception and at.subheader, question
+    press(at, "How many invoices were sent twice?")
+    assert "Invoice sent twice" in at.caption[-1].value
+
+
 def test_reports_follow_the_choices_and_new_orders(app):
     at = open_page(app, "reports", "Officer")
     orders = lambda at: int(next(m for m in at.metric if m.label == "Orders").value.replace(",", ""))

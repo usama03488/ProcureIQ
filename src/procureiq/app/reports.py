@@ -55,7 +55,7 @@ def page():
 def _spending(chosen):
     st.subheader("Orders by month")
     months = reports.by_month(chosen)
-    _months(months)
+    _months(months.assign(label=months.month.dt.strftime("%b %Y")), "Value", "PKR")
     _table(months.assign(month=months.month.dt.strftime("%b %Y")), {"month": "Month", "value": "Value", "orders": "Orders"})
     left, right = st.columns(2)
     for place, column in ((left, "category"), (right, "department")):
@@ -141,16 +141,18 @@ def _bars(rows, column, title):
                     height=30 * len(rows) + 20)
 
 
-def _months(rows):
+def _months(rows, title, unit):
+    """Standing bars, in order of time."""
     bar, _ = _colours()
-    chart = alt.Chart(rows.assign(label=rows.month.dt.strftime("%b %Y"))).mark_bar(size=24, cornerRadiusEnd=4, color=bar).encode(
+    chart = alt.Chart(rows).mark_bar(size=24, cornerRadiusEnd=4, color=bar).encode(
         x=alt.X("label:O", sort=None, title=None, axis=alt.Axis(labelAngle=0, ticks=False, labelOverlap=True)),
-        y=alt.Y("value:Q", title="PKR", axis=alt.Axis(format="~s", tickCount=5)),
-        tooltip=[alt.Tooltip("label:N", title="Month"), alt.Tooltip("value:Q", title="Value", format=","), alt.Tooltip("orders:Q", title="Orders", format=",")])
+        y=alt.Y("value:Q", title=unit, axis=alt.Axis(format="~s", tickCount=5)),
+        tooltip=[alt.Tooltip("label:N", title="Month"), alt.Tooltip("value:Q", title=title, format=","),
+                 *([alt.Tooltip("orders:Q", title="Orders", format=",")] if "orders" in rows else [])])
     st.altair_chart(chart, height=280)
 
 
 def _table(rows, names):
     with st.expander("Show as a table"):
         st.dataframe(rows[list(names)].rename(columns=names), hide_index=True, width="stretch",
-                     column_config={name: st.column_config.NumberColumn(format="localized") for name in ("Value", "Extra cost", "Orders")})
+                     column_config={name: st.column_config.NumberColumn(format="localized") for name in names.values() if pd.api.types.is_numeric_dtype(rows[next(k for k in names if names[k] == name)])})

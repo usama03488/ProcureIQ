@@ -22,9 +22,8 @@ class Reader:
     def __init__(self):
         from ..config import FIELD_MODEL
         from ..extraction.model import FieldTagger
-        from ..matching.meaning import MeaningEncoder
         from ..vision.ocr import OcrReader
-        self._ocr, self._tagger, self.encoder = OcrReader(threads=2), FieldTagger.load(FIELD_MODEL), MeaningEncoder()
+        self._ocr, self._tagger, self.encoder = OcrReader(threads=2), FieldTagger.load(FIELD_MODEL), encoder()
         self._lock = threading.Lock()  # one page at a time
 
     def read(self, image: bytes) -> Reading:
@@ -51,6 +50,13 @@ def decode(image: bytes) -> np.ndarray:
         raise ValueError("This file is not a readable image or PDF.")
     scale = MAX_SIDE / max(pixels.shape[:2])
     return cv2.resize(pixels, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else pixels
+
+
+@st.cache_resource(show_spinner="Loading the language model")
+def encoder():
+    """The small model that compares meanings. The Ask page needs only this one."""
+    from ..matching.meaning import MeaningEncoder
+    return MeaningEncoder()
 
 
 @st.cache_resource(show_spinner="Loading the reading models. The first time can take a few minutes.")
