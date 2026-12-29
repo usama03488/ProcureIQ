@@ -68,3 +68,14 @@ def test_classifier_survives_saving(clean, tmp_path):
     kind, confidence = classifier.predict(clean.image_path)
     assert kind in CLASSES
     assert DocumentClassifier.load(tmp_path / "model.pt", "cpu").predict(clean.image_path) == (kind, pytest.approx(confidence))
+
+
+def test_a_pdf_page_is_read_like_an_image(tmp_path):
+    pytest.importorskip("pypdfium2")
+    from PIL import Image
+
+    from procureiq.vision.image import load_image
+    Image.new("RGB", (595, 842), (200, 30, 30)).save(tmp_path / "page.PDF", "PDF")
+    page = load_image(tmp_path / "page.PDF")
+    assert abs(page.shape[0] - 1700) <= 1 and page.shape[2] == 3
+    assert page[800, 600, 2] > 150 > page[800, 600, 0]  # blue, green, red

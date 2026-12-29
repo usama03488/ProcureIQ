@@ -28,14 +28,20 @@ class InvoiceResult:
     purchase_id: str | None = None
     findings: list[Finding] = field(default_factory=list)  # failed control checks
     review: list[str] = field(default_factory=list)        # reasons the reading may be wrong or incomplete
+    linked: SimpleNamespace | None = None                  # the invoice in the order's own item names, once linked
 
     @property
     def clear(self) -> bool:
         return not self.findings and not self.review
 
 
-def verify_invoices(engine, extracted: dict[str, tuple[ExtractedDocument, list[str]]], encoder=None) -> list[InvoiceResult]:
-    """Check a batch of invoices. Duplicates and part deliveries are only seen if all the invoices are in the batch."""
+def verify_invoices(engine, extracted: dict[str, tuple[ExtractedDocument, list[str]]], encoder=None,
+                    with_stored: bool = False) -> list[InvoiceResult]:
+    """Check a batch of invoices. Duplicates and part deliveries are only seen if all the invoices are in the batch.
+
+    with_stored=True also compares them with the invoices already in the database. Leave it off when the images are
+    of those same invoices, or every one is a duplicate.
+    """
     if encoder is None:
         from .matching.meaning import MeaningEncoder
         encoder = MeaningEncoder()
@@ -50,16 +56,18 @@ def verify_invoices(engine, extracted: dict[str, tuple[ExtractedDocument, list[s
             result = results[invoice_id]
             invoice = _link(invoice_id, document, orders, suppliers, encoder, result)
             if invoice:
+                result.linked = invoice
                 by_purchase[result.purchase_id].append(invoice)
         purchases = session.scalars(select(Requisition).where(Requisition.purchase_id.in_(by_purchase)).options(
             selectinload(Requisition.purchase_orders).selectinload(PurchaseOrder.lines),
             selectinload(Requisition.goods_receipts).selectinload(GoodsReceipt.lines)))
         for p in purchases:
             view = SimpleNamespace(purchase_id=p.purchase_id, purchase_orders=p.purchase_orders,
-                                   goods_receipts=p.goods_receipts, invoices=by_purchase[p.purchase_id])
+                                   goods_receipts=p.goods_receipts,
+                                   invoices=by_purchase[p.purchase_id] + (list(p.invoices) if with_stored else []))
             for finding in (f for rule in INVOICE_RULES for f in rule(view)):
                 for invoice in view.invoices:
-                    if invoice.invoice_id in finding.records:
+                    if invoice.invoice_id in results and invoice.invoice_id in finding.records:
                         results[invoice.invoice_id].findings.append(finding)
     return list(results.values())
 
@@ -82,6 +90,8 @@ def _link(invoice_id, document, orders, suppliers, encoder, result):
             result.review.append(f"supplier reads {document.supplier_name}, but {order.po_id} is with {supplier}")
             return None
     result.purchase_id = order.purchase_id
+    if document.foreign:
+        return None  # comparing with rupee prices would mean nothing. The extraction step lists the reason
     if any(getattr(document, name) is None for name in NEEDED) or not document.lines or any(
             getattr(line, name) is None for line in document.lines for name in LINE_LABELS):
         return None  # the missing values are already listed by the extraction step

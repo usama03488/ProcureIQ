@@ -1,10 +1,11 @@
 """Command line: procureiq import | check | evaluate | train-ocr | train-doctype | evaluate-vision | read |
-read-all | train-fields | evaluate-fields | extract |
+read-all | train-fields | evaluate-fields | extract | evaluate-real | train-real |
 match | evaluate-matching |
 verify | evaluate-verification"""
 import argparse
 import csv
 import json
+import random
 import sys
 from collections import Counter
 from dataclasses import asdict
@@ -124,14 +125,74 @@ def train_fields(args) -> int:
     documents, pages = _cached_documents(args)
     if documents is None:
         return 1
-    from .extraction.model import train
+    from .extraction.model import FieldTagger, fit, prepare, train
 
     def split(name):
         return [d for d in documents if d.split == name and d.layout != args.exclude_layout]
 
-    train(split("train"), split("validation"), pages, args.epochs, args.learning_rate, args.batch_size,
-          args.weight_decay, args.warmup, args.seed).save(args.out)
+    settings = (args.epochs, args.learning_rate, args.batch_size, args.weight_decay, args.warmup, args.seed)
+    if args.made_up:
+        tagger = FieldTagger.load(args.start)
+        fit(tagger, prepare(split("train"), pages) + _made_up(args.made_up, args.seed),
+            prepare(split("validation"), pages)[:100] + _made_up(300, args.seed + 1), *settings)
+    else:
+        tagger = train(split("train"), split("validation"), pages, *settings)
+    tagger.save(args.out)
     print(f"Saved {args.out}")
+    return 0
+
+
+def _made_up(count, seed):
+    from .extraction.layouts import make_invoice
+    r = random.Random(f"made up {seed}")
+    return [make_invoice(r) for _ in range(count)]
+
+
+def _real_invoices(folder):
+    from .extraction.real import load_real
+    from .vision.ocr import OcrReader
+
+    invoices, reader = load_real(folder), OcrReader()
+    return invoices, {i.path.name: reader.read_page(i.path) for i in invoices}
+
+
+def evaluate_real(args) -> int:
+    from .extraction.model import FieldTagger
+    from .extraction.real import score_pages, share_right, summarise_real
+
+    invoices, pages = _real_invoices(args.folder)
+    rows = score_pages(invoices, pages, FieldTagger.load(args.model))
+    print(summarise_real(rows).to_string())
+    print(f"{len(invoices)} invoices, {share_right(rows):.1%} of the values shown were read correctly")
+    if args.errors:
+        import pandas as pd
+        pd.DataFrame([row for row in rows if not row["correct"]]).to_csv(args.errors, index=False)
+    return 0
+
+
+def train_real(args) -> int:
+    from .extraction.model import prepare
+    from .extraction.real import add_real, folds, score_pages, share_right, summarise_real
+
+    documents, pages = _cached_documents(args)
+    if documents is None:
+        return 1
+    split = {name: prepare([d for d in documents if d.split == name], pages) for name in ("train", "validation")}
+    other = random.Random(args.seed).sample(split["train"], min(200, len(split["train"]))) + _made_up(args.made_up, args.seed + 2)
+    validation = split["validation"][:60] + _made_up(150, args.seed + 1)
+    invoices, pages = _real_invoices(args.folder)
+    settings = dict(copies=args.copies, epochs=args.epochs, learning_rate=args.learning_rate, seed=args.seed)
+    rows = []
+    for held_out in folds(invoices, args.folds, args.seed) if args.folds > 1 else []:
+        tagger = add_real(args.start, [i for i in invoices if i not in held_out], pages, other, validation, **settings)
+        rows += score_pages(held_out, pages, tagger)
+        del tagger
+    if rows:
+        print(summarise_real(rows).to_string())
+        print(f"{share_right(rows):.1%} of the values were read correctly, each invoice by a model that had not seen it")
+    if args.out:
+        add_real(args.start, invoices, pages, other, validation, **settings).save(args.out)
+        print(f"Saved {args.out}, trained on all {len(invoices)} invoices")
     return 0
 
 
@@ -281,7 +342,7 @@ def evaluate_matching(args) -> int:
 MODEL_COMMANDS = {"train-ocr": train_ocr, "verify": verify, "evaluate-verification": evaluate_verification, "match": match, "evaluate-matching": evaluate_matching,
                    "train-doctype": train_doctype, "evaluate-vision": evaluate_vision, "read": read,
                    "read-all": read_all, "train-fields": train_fields, "evaluate-fields": evaluate_fields,
-                   "extract": extract}
+                   "extract": extract, "evaluate-real": evaluate_real, "train-real": train_real}
 
 
 def main(argv=None) -> int:
@@ -339,11 +400,29 @@ def main(argv=None) -> int:
             p.add_argument("--warmup", type=float, default=0.1, help="share of training spent raising the learning rate")
             p.add_argument("--seed", type=int, default=0)
             p.add_argument("--exclude-layout", type=int, help="leave a layout out, to test on it later")
+            p.add_argument("--made-up", type=int, default=0, help="also train on this many made-up invoices of varied design")
+            p.add_argument("--start", type=Path, default=config.FIELD_MODEL, help="model to continue from, with --made-up")
         else:
             p.add_argument("--split", default="test", choices=["train", "validation", "test", "all"])
             p.add_argument("--layout", type=int, help="score only this layout")
             p.add_argument("--model", type=Path, default=config.FIELD_MODEL)
             p.add_argument("--errors", type=Path, help="write wrong values to this CSV file")
+    p = commands.add_parser("evaluate-real", help="score a folder of real invoices that has a labels.json")
+    p.add_argument("folder", type=Path)
+    p.add_argument("--model", type=Path, default=config.FIELD_MODEL)
+    p.add_argument("--errors", type=Path, help="write wrong values to this CSV file")
+    p = commands.add_parser("train-real", help="train the field model further on real invoices, and test it on ones held out")
+    p.add_argument("folder", type=Path, help="images with a labels.json")
+    p.add_argument("--data", type=Path, default=config.DATA_DIR)
+    p.add_argument("--dataset", default="procureiq")
+    p.add_argument("--start", type=Path, default=config.FIELD_MODEL, help="model to continue from")
+    p.add_argument("--out", type=Path, help="save a model trained on every invoice here")
+    p.add_argument("--folds", type=int, default=5, help="parts to test on in turn; 0 skips the test")
+    p.add_argument("--made-up", type=int, default=600, help="made-up invoices to mix in")
+    p.add_argument("--copies", type=int, default=12, help="times each real invoice is used in an epoch")
+    p.add_argument("--epochs", type=int, default=1)
+    p.add_argument("--learning-rate", type=float, default=2e-5)
+    p.add_argument("--seed", type=int, default=0)
     p = commands.add_parser("verify", help="check invoice images against the records in the database")
     p.add_argument("images", nargs="+", type=Path,
                    help="give all the invoices for an order together, so duplicates and part deliveries are seen")

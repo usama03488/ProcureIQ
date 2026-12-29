@@ -7,7 +7,9 @@ from pathlib import Path
 import pandas as pd
 from sqlalchemy import Date, insert, select
 
-from .models import Base, Requisition
+from .models import APP_TABLES, Base, Requisition
+
+CSV_TABLES = [t for t in Base.metadata.sorted_tables if t not in APP_TABLES]  # parents before children
 
 
 def read_rows(path: Path, table) -> list[dict]:
@@ -25,15 +27,14 @@ def read_rows(path: Path, table) -> list[dict]:
 
 def import_records(engine, records_dir: Path, reset: bool = False) -> dict[str, int]:
     """Import every table in one transaction. Refuses to touch existing data unless reset=True."""
-    tables = Base.metadata.sorted_tables  # parents before children
-    rows = {t: read_rows(Path(records_dir) / f"{t.name}.csv", t) for t in tables}
+    rows = {t: read_rows(Path(records_dir) / f"{t.name}.csv", t) for t in CSV_TABLES}
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
         if connection.execute(select(Requisition.purchase_id).limit(1)).first():
             if not reset:
                 raise RuntimeError("The database already has data. Use --reset to replace it.")
-            for table in reversed(tables):
+            for table in reversed(Base.metadata.sorted_tables):
                 connection.execute(table.delete())
-        for table in tables:
+        for table in CSV_TABLES:
             connection.execute(insert(table), rows[table])
-    return {t.name: len(rows[t]) for t in tables}
+    return {t.name: len(rows[t]) for t in CSV_TABLES}

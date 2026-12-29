@@ -16,6 +16,7 @@ from .document import LABELS, Tag
 BASE_MODEL = "microsoft/layoutlm-base-uncased"
 CLASSES = ("other", *LABELS)
 IGNORE = -100
+OVERLAP = 40  # words shared by neighbouring pieces of a long page
 
 
 @dataclass(frozen=True)
@@ -111,19 +112,22 @@ class FieldTagger:
         results = []
         for start in range(0, len(pages), batch_size):
             part = pages[start:start + batch_size]
-            words = [page_words(p) for p in part]
-            inputs, _, index = self.encode(words, [(p.width, p.height) for p in part])
-            predicted = self.model(**inputs).logits.argmax(-1).cpu()
-            for i, page in enumerate(words):
-                tags, seen = [], set()
-                for t, w in enumerate(index[i]):
-                    if w is None or w in seen:
-                        continue
-                    seen.add(w)
-                    label = CLASSES[int(predicted[i, t])]
-                    if label != "other":
-                        tags.append(Tag(label, page[w].text, page[w].bbox, page[w].confidence))
-                results.append(tags)
+            words, sizes = [page_words(p) for p in part], [(p.width, p.height) for p in part]
+            labels = [{} for _ in part]  # word number to label
+            pieces = [(i, 0) for i in range(len(part))]
+            while pieces:  # a page with too many words for the model is read in overlapping pieces
+                inputs, _, index = self.encode([words[i][start:] for i, start in pieces], [sizes[i] for i, _ in pieces])
+                predicted, more = self.model(**inputs).logits.argmax(-1).cpu(), []
+                for row, (i, start) in enumerate(pieces):
+                    for t, w in enumerate(index[row]):
+                        if w is not None:
+                            labels[i].setdefault(w + start, CLASSES[int(predicted[row, t])])
+                    end = max(labels[i], default=-1) + 1
+                    if start < end < len(words[i]):
+                        more.append((i, max(start + 1, end - OVERLAP)))
+                pieces = more
+            results += [[Tag(label, page[w].text, page[w].bbox, page[w].confidence)
+                         for w, label in sorted(found.items()) if label != "other"] for page, found in zip(words, labels)]
         return results
 
 
@@ -155,25 +159,40 @@ def loss_and_accuracy(tagger: FieldTagger, prepared, batch_size: int = 16) -> di
 
 
 def train(train_docs, validation_docs, pages, epochs: int = 2, learning_rate: float = 5e-5, batch_size: int = 8,
-          weight_decay: float = 0.01, warmup: float = 0.1, seed: int = 0, log=print) -> FieldTagger:
-    """Fine-tune LayoutLM, keeping the epoch with the lowest validation loss."""
-    torch.manual_seed(seed)
-    rng = random.Random(seed)
+          weight_decay: float = 0.01, warmup: float = 0.1, seed: int = 0, log=print, extra=()) -> FieldTagger:
+    """Fine-tune LayoutLM, keeping the epoch with the lowest validation loss.
 
-    training, validation = prepare(train_docs, pages), prepare(validation_docs, pages)
+    extra adds rows that are already labelled, in the form prepare returns.
+    """
+    torch.manual_seed(seed)
+    training, validation = prepare(train_docs, pages) + list(extra), prepare(validation_docs, pages)
     model = LayoutLMForTokenClassification.from_pretrained(
         BASE_MODEL, cache_dir=PRETRAINED_DIR, num_labels=len(CLASSES),
         id2label=dict(enumerate(CLASSES)), label2id={c: i for i, c in enumerate(CLASSES)})
     tagger = FieldTagger(model, AutoTokenizer.from_pretrained(BASE_MODEL, cache_dir=PRETRAINED_DIR))
+    return fit(tagger, training, validation, epochs, learning_rate, batch_size, weight_decay, warmup, seed, log)
+
+
+def _batches(rows, size, rng):
+    """Batches of pages with a similar number of words, in random order, so little time goes on padding."""
+    rows = sorted(rng.sample(rows, len(rows)), key=lambda row: len(row[0]) // 25)
+    batches = [rows[k:k + size] for k in range(0, len(rows), size)]
+    rng.shuffle(batches)
+    return batches
+
+
+def fit(tagger: FieldTagger, training, validation, epochs: int = 2, learning_rate: float = 5e-5, batch_size: int = 8,
+        weight_decay: float = 0.01, warmup: float = 0.1, seed: int = 0, log=print) -> FieldTagger:
+    """Train on labelled rows, starting from the tagger's present weights."""
+    model, rng = tagger.model, random.Random(seed)
     optimiser = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
     steps = epochs * -(-len(training) // batch_size)
     schedule = torch.optim.lr_scheduler.OneCycleLR(optimiser, learning_rate, total_steps=steps, pct_start=warmup)
     best, best_weights = float("inf"), None
     for epoch in range(1, epochs + 1):
         model.train()
-        rng.shuffle(training)
-        for start in range(0, len(training), batch_size):
-            words, sizes, labels = zip(*training[start:start + batch_size])
+        for batch in _batches(training, batch_size, rng):
+            words, sizes, labels = zip(*batch)
             inputs, targets, _ = tagger.encode(words, sizes, labels, rng)
             loss = model(**inputs, labels=targets).loss
             optimiser.zero_grad()

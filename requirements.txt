@@ -1,0 +1,14 @@
+# For Streamlit Community Cloud (Linux, Python 3.12). On your own computer use: pip install -e ".[dev,vision,app]"
+streamlit==1.69.0
+pandas==3.1.2
+numpy==2.5.5
+pillow==13.0.0
+SQLAlchemy==2.1.10
+rapidocr==3.10.1
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+rapidfuzz==4.0.1
+pypdfium2==5.16.1
+transformers==5.27.1
+torch @ https://download.pytorch.org/whl/cpu/torch-2.14.1%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl
+torchvision @ https://download.pytorch.org/whl/cpu/torchvision-0.29.1%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl

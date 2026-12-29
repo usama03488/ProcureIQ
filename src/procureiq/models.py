@@ -1,7 +1,7 @@
 """Database tables. Money is stored as whole rupees."""
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import BigInteger, ForeignKey, String, create_engine, event
+from sqlalchemy import JSON, BigInteger, ForeignKey, String, Text, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -141,6 +141,57 @@ class Invoice(PurchaseChild, Totals, Base):
 class InvoiceLine(PricedLine, Base):
     __tablename__ = "invoice_lines"
     invoice_id: Mapped[str] = mapped_column(ForeignKey("invoices.invoice_id"), index=True)
+
+
+# Tables only the application writes. The imported CSV records do not have them.
+
+class RequestState(Base):
+    """Where a purchase made in the application has got to. Imported purchases have no row here."""
+    __tablename__ = "request_states"
+    purchase_id: Mapped[str] = mapped_column(ForeignKey("requisitions.purchase_id"), primary_key=True)
+    status: Mapped[str]  # draft, quoting, awaiting_approval, ordered or rejected
+    purpose: Mapped[str]
+
+
+class RequestLine(PurchaseChild, Base):
+    __tablename__ = "request_lines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    line_no: Mapped[int]
+    item: Mapped[str]
+    quantity: Mapped[int]
+
+
+class Activity(PurchaseChild, Base):
+    """Who did what, and when. Rows are only ever added."""
+    __tablename__ = "activity"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime]
+    employee_id: Mapped[str] = mapped_column(ForeignKey("employees.employee_id"))
+    action: Mapped[str]
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class InvoiceReview(Base):
+    """An uploaded invoice image, what was read from it, and what a person decided."""
+    __tablename__ = "invoice_reviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    file_name: Mapped[str]
+    image: Mapped[bytes] = mapped_column(deferred=True)
+    uploaded_at: Mapped[datetime]
+    uploaded_by: Mapped[str] = mapped_column(ForeignKey("employees.employee_id"))
+    poor_scan: Mapped[bool]
+    reading: Mapped[dict] = mapped_column(JSON)       # as read, never changed
+    reasons: Mapped[list] = mapped_column(JSON)       # why the reading may be wrong
+    status: Mapped[str] = mapped_column(default="waiting")  # waiting, accepted or rejected
+    final: Mapped[dict | None] = mapped_column(JSON)  # after any corrections by a person
+    findings: Mapped[list | None] = mapped_column(JSON)
+    decided_at: Mapped[datetime | None]
+    decided_by: Mapped[str | None] = mapped_column(ForeignKey("employees.employee_id"))
+    note: Mapped[str | None] = mapped_column(Text)
+    invoice_id: Mapped[str | None] = mapped_column(ForeignKey("invoices.invoice_id"))
+
+
+APP_TABLES = [m.__table__ for m in (RequestState, RequestLine, Activity, InvoiceReview)]
 
 
 def make_engine(url: str):

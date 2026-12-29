@@ -95,7 +95,8 @@ with new suppliers: 30 purchases for each exception and 120 correct ones.
 
 ## Reading poor scans
 A second text recogniser (PP-OCRv6 medium, fine-tuned on 40,000 generated and damaged text lines) re-reads uncertain
-lines, but only on pages where the standard reader's average confidence is below 0.98.
+lines, but only on pages where the standard reader's average confidence is below 0.94. (It was 0.98
+when the table below was measured.)
 
 | 335 very poor scans | Standard reader | With the second recogniser |
 |---|---|---|
@@ -114,21 +115,60 @@ lines, but only on pages where the standard reader's average confidence is below
   separate tuning scans. It does not change the poor-scan results.
 - **How it was tested:** settings were chosen on 88 other poor scans. The 335 were scored once with the new reader.
 
+## Real invoices
+The first model knew only this project's own invoice designs. It was then tested on 29 screenshots of real invoices and
+templates, with 577 values checked by hand.
+
+| Field model | Values read correctly | Extra lines reported |
+|---|---|---|
+| First model and reader | 50.4% | 121 |
+| First model, improved reader | 69.2% | 114 |
+| Trained on made-up invoices in varied designs, no real images | 88.7% | 19 |
+| The same, plus real images, each scored by a model that had not seen it | 88.2% | 14 |
+| Final model, scored on images it was trained on (not a fair test) | 92.4% | 1 |
+
+- **What helped:** varied designs and a better reader. 29 real images were too few to add a measurable gain.
+- **Limit:** with every word labelled correctly the score was about 93%, because some text is too small or blurred to read.
+- **Weakest fields:** invoice number (67%) and supplier name (81%), in the held-out test.
+- **These figures are probably optimistic:** the designs and reader were improved after looking at the same 29 images. New
+  invoices are the real test.
+- **Earlier tests repeated with the final model:** 100% on the 197 test images, and 180 of 180 exceptions caught with 117 of
+  120 correct purchases cleared on normal scans. On very poor scans none of the 180 exceptions was cleared, 15 were caught
+  and the rest went to a person. Four of 120 correct purchases were cleared and 4 were wrongly flagged.
+
+### Indian rupee PDFs, not used in training
+24 invoices from one supplier, in a design the model had not seen. The answers came from the PDFs' own text and agree with each
+invoice's totals. Pages were drawn as images and read by OCR.
+
+| Field model | Values read correctly (of 348) |
+|---|---|
+| First model, improved reader | 45.1% |
+| Trained on varied designs, no real images | 93.7% |
+| Final model | 92.2% |
+
+- **First test:** tax was wrong on all 24 and is not in the score above; with it, the final model scored 86.8%. "Taxable Amount" was
+  taken as the tax. Unit prices were the weakest field (70%), because an old price is printed under the new one.
+- **After fixing the reading rules, without retraining:** 348 of 348 values, and the right tax on all 22 invoices that charge it.
+  This is no longer a fair test, because the rules were fixed on these invoices. The 29 images did not change (92.4%).
+- **How:** CGST, SGST and IGST are added up. If half of a pair cannot be read, tax is left empty. Where a row holds several
+  prices, the one that multiplies correctly with the quantity is used, and a person is told if it replaced the model's reading.
+- They share one design, so this says little about other suppliers.
+
 ## Model scores
 Loss is cross-entropy, where lower is better.
 
 | Model | Tested on | Loss | Accuracy |
 |---|---|---|---|
-| Field model (LayoutLM) | 197 test images | 0.00051 | 100% of 10,613 words |
-| Field model (LayoutLM) | 335 invoices, new suppliers | 0.00056 | 100% of 19,196 words |
-| Field model (LayoutLM) | 335 very poor scans | 0.08928 | 97.8% of 16,350 words |
+| Field model (LayoutLM) | 197 test images | 0.00013 | 100% of 10,613 words |
+| Field model before the real-invoice training | 335 invoices, new suppliers | 0.00056 | 100% of 19,196 words |
+| Field model before the real-invoice training | 335 very poor scans | 0.08928 | 97.8% of 16,350 words |
 | Document type classifier | 197 test images | 0.00001 | 100% |
 
 These score the labels given to words, not whether the OCR read the words correctly.
 
 ## Data gaps to close
 - Quotation images do not show delivery days or payment terms. Extend the generator, or enter them by hand.
-- All images are computer-made. Test real scans separately before claiming real-world accuracy.
+- Only 29 real invoices have been tested. Collect more, and score them before training on them.
 
 ## Known limit
 The split-order check compares orders in pairs. It would miss three orders that only pass a limit when all are added.

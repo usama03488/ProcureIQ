@@ -1,4 +1,5 @@
 """Load and straighten document images."""
+import threading
 from pathlib import Path
 
 import cv2
@@ -7,9 +8,30 @@ import numpy as np
 MAX_SKEW = 5.0   # degrees searched either way
 MIN_SKEW = 0.15  # smaller tilts are left alone
 
+PDF_SIDE = 1700  # pixels on the longer side of a page drawn from a PDF: about 145 dots per inch for A4
+_pdf_lock = threading.Lock()  # the PDF library handles one file at a time
+
+
+def load_pdf(data: bytes) -> tuple[np.ndarray, int]:
+    """Draw the first page of a PDF. Returns (BGR image, number of pages)."""
+    import pypdfium2
+
+    with _pdf_lock:
+        try:
+            document = pypdfium2.PdfDocument(data)
+        except pypdfium2.PdfiumError as error:
+            raise ValueError("This PDF cannot be opened. It may be damaged or need a password.") from error
+        try:
+            page = document[0]
+            return page.render(scale=PDF_SIDE / max(page.get_size()), rev_byteorder=False).to_numpy()[:, :, :3].copy(), len(document)
+        finally:
+            document.close()
+
 
 def load_image(path: Path) -> np.ndarray:
     """Read an image as BGR. Goes through numpy because cv2.imread fails on some Windows paths."""
+    if Path(path).suffix.lower() == ".pdf":
+        return load_pdf(Path(path).read_bytes())[0]
     image = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise ValueError(f"Not a readable image: {path}")

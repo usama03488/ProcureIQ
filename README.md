@@ -4,7 +4,7 @@ An AI-powered procurement platform for purchase requests, quotation comparison, 
 purchasing reports. It uses computer vision to read documents and NLP to understand them. Fixed rules check the results.
 
 **Status:** the database, control checks, text reading, field extraction, name matching and
-invoice checking from images are built. The application is next. See the
+invoice checking from images are built, with a Streamlit application. See the
 [build plan](docs/plan.md).
 
 ## Setup
@@ -24,6 +24,10 @@ The dataset is not in Git. Extract the `data` folder from `ProcureIQ_dataset.zip
 
     python scripts/generate_data.py --purchases 5000 --image-purchases 300 --seed 42
 
+## Application
+    pip install -e ".[dev,vision,app]"
+    streamlit run streamlit_app.py       # opens http://localhost:8501
+
 ## Use
     procureiq import                     # load the CSV records into procureiq.db
     procureiq check --out findings.csv   # run the control checks
@@ -36,6 +40,8 @@ The dataset is not in Git. Extract the `data` folder from `ProcureIQ_dataset.zip
     procureiq train-fields               # train the field extraction model
     procureiq evaluate-fields            # score the rules and the model on the test images
     procureiq extract data/images/DOC-01675.jpg   # get the fields from one document, as JSON
+    procureiq evaluate-real FOLDER       # score a folder of real invoices (images, or the first page of PDFs)
+    procureiq train-real FOLDER --start models/fields_varied --out models/fields_new   # train on them, with a fair test
     procureiq match "Breaker 32 Amp"     # find the known item a name refers to (--supplier for suppliers)
     procureiq evaluate-matching          # score name matching on reworded names
     procureiq verify INVOICE.jpg ...     # check invoice images against the records in the database
@@ -53,6 +59,10 @@ To score another dataset, add a converter to `DATASETS` in `src/procureiq/vision
 
 Add `--poor-scans` and another `--out` folder for the hard version, which takes about 12 minutes to read.
 
+A folder of real invoices needs a `labels.json` with the right answers (see `src/procureiq/extraction/real.py`). Score new
+invoices before training on them. The starting model comes from
+`procureiq train-fields --made-up 8000 --learning-rate 3e-5 --out models/fields_varied`, which trains on made-up invoices in varied designs.
+
 Trained models are not in Git. Without `train-ocr`, poor scans are read by the standard reader only. After training it,
 run `read-all --again` to replace text that was saved earlier.
 
@@ -65,10 +75,11 @@ run `read-all --again` to replace text that was saved earlier.
 | src/procureiq/vision/ | Straightening, text reading, document type and scoring |
 | src/procureiq/extraction/ | Fields and line items from text: rules, model, value clean-up and scoring |
 | src/procureiq/matching/ | Matching reworded item and supplier names |
+| src/procureiq/workflow.py, app/ | Requests, approvals and invoice decisions, and the screens for them |
 | src/procureiq/verification.py | Linking invoices to orders and checking them |
 | datasets/item_names.csv | Reworded item names for tuning and testing |
 | scripts/ | Dataset generator and its checker |
 | docs/ | Build plan and dataset notes |
 
-All data is synthetic. The checks and the planted errors follow the same definitions, so a perfect score here shows the
+The records are synthetic. The checks and the planted errors follow the same definitions, so a perfect score here shows the
 code is correct, not how it would perform on real purchases.

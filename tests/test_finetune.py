@@ -53,6 +53,7 @@ class SecondOpinion:
 def test_tuned_recogniser_only_reads_uncertain_lines(monkeypatch, sure, expected):
     import cv2
     monkeypatch.setattr("procureiq.vision.ocr.SURE", sure)
+    monkeypatch.setattr("procureiq.vision.ocr.POOR", sure)
     page = np.full((200, 400, 3), 255, np.uint8)
     cv2.putText(page, "INVOICE", (100, 110), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 0), 2)
     reader = OcrReader(threads=2, tuned=None)
