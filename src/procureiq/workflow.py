@@ -14,7 +14,7 @@ from .checks.engine import split_orders
 from .extraction.document import ExtractedDocument, LineItem
 from .models import (Activity, Approval, ApprovalLimit, Employee, GoodsReceipt, GoodsReceiptLine, Invoice, InvoiceLine,
                      InvoiceReview, POLine, PurchaseOrder, Quotation, QuotationLine, RequestLine, RequestState,
-                     Requisition)
+                     Requisition, Supplier)
 from .verification import InvoiceResult, verify_invoices
 
 TAX_PERCENT = 18  # flat rate used throughout the synthetic data
@@ -258,6 +258,23 @@ def check_invoice(engine, document: ExtractedDocument, encoder=None) -> InvoiceR
         result.review.append("amounts and quantities must be whole numbers")
         result.linked = None
     return result
+
+
+def open_orders(engine, supplier_name: str | None) -> list[PurchaseOrder]:
+    """Orders with this supplier that are not fully invoiced yet, newest first. The name can be written a little differently."""
+    from .matching.matcher import SupplierMatcher
+    if not supplier_name:
+        return []
+    with Session(engine) as session:
+        suppliers = {s.name: s.supplier_id for s in session.scalars(select(Supplier))}
+        match = SupplierMatcher(list(suppliers)).match([supplier_name])[0]
+        if not match.accepted:
+            return []
+        invoiced = select(func.coalesce(func.sum(InvoiceLine.quantity), 0)).join(Invoice).where(
+            Invoice.po_id == PurchaseOrder.po_id).correlate(PurchaseOrder).scalar_subquery()
+        ordered = select(func.sum(POLine.quantity)).where(POLine.po_id == PurchaseOrder.po_id).correlate(PurchaseOrder).scalar_subquery()
+        return list(session.scalars(select(PurchaseOrder).where(PurchaseOrder.supplier_id == suppliers[match.best], ordered > invoiced).options(
+            selectinload(PurchaseOrder.lines)).order_by(PurchaseOrder.po_date.desc(), PurchaseOrder.po_id.desc())))
 
 
 def decide_invoice(engine, review_id: int, who: str, document: ExtractedDocument, accept: bool, note: str = "",

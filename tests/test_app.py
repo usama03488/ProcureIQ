@@ -1,4 +1,5 @@
 """Click through the real screens. Only the image reader is replaced, so no trained models are needed."""
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -158,6 +159,29 @@ def test_a_poor_scan_asks_for_a_new_one_first(app):
     press(at, "Accept")
     with Session(app.engine) as session:
         assert session.scalars(select(Invoice).where(Invoice.po_id == po)).one()
+
+
+def test_a_wrong_order_number_can_be_replaced_with_an_open_order(app):
+    _, po = ordered(app)
+    w.receive_goods(app.engine, po, app.people["Officer"], dict(ITEMS))
+    read = app.fake.read
+    app.fake.read = lambda image: SimpleNamespace(document=replace(read(image).document, po_ref="PO-99999"), reasons=[], poor=False)
+    at = open_page(app, "invoices", "Officer")
+    make_sample(at)
+    assert "PO-99999 does not exist" in at.warning[0].value
+    button = lambda label: next(b for b in at.button if b.label == label)
+    find = next(s for s in at.selectbox if s.label.startswith("Orders with"))
+    assert find.value is None and button("Use this order number").disabled and button("Accept").disabled  # a person has to choose
+    assert po in find.options[0] and "4 x Office chair" in find.options[0]
+    find.set_value(po).run()
+    press(at, "Use this order number")
+    assert "Every check passed" in " ".join(s.value for s in at.success)
+    press(at, "Accept")
+    with Session(app.engine) as session:
+        invoice = session.scalars(select(Invoice).where(Invoice.po_id == po)).one()
+        supplier = session.get(Supplier, invoice.supplier_id).name
+    assert po not in [o.po_id for o in w.open_orders(app.engine, supplier)]  # it has its invoice now
+    assert w.open_orders(app.engine, "Nobody & Sons") == w.open_orders(app.engine, None) == []
 
 
 def test_half_filled_request_rows_are_refused_not_lost(app):

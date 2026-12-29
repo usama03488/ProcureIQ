@@ -9,7 +9,7 @@ from .. import workflow
 from ..extraction.document import ExtractedDocument, LineItem
 from ..extraction.parse import CURRENCIES, HOME_CURRENCY
 from ..models import Employee, Invoice, InvoiceReview, PurchaseOrder, RequestState, Supplier
-from .common import attempt, engine, me, supplier_names
+from .common import attempt, engine, me, money, supplier_names
 from .reading import as_picture, reader
 from .samples import PROBLEMS, sample
 
@@ -118,6 +118,8 @@ def _review(review_id):
         st.error(f"**{finding.rule.replace('_', ' ').capitalize()}.** {finding.message}")
     for reason in result.review:
         st.warning(reason[0].upper() + reason[1:])
+    if result.purchase_id is None and document.document_type in ("invoice", None):
+        _find_order(review_id, document)
     if result.clear:
         st.success("Every check passed.")
     compared = st.checkbox("I compared every value with the image", key=f"compared-{review_id}") if poor or reasons else False
@@ -128,6 +130,22 @@ def _review(review_id):
         attempt(workflow.decide_invoice, "Accepted and stored as {}.", engine(), review_id, me(), document, True, **step)
     if no.button("Reject", width="stretch"):
         attempt(workflow.decide_invoice, "Rejected.", engine(), review_id, me(), document, False, **step)
+
+
+def _find_order(review_id, document):
+    """Help to correct an order number. The person chooses, and nothing is chosen beforehand."""
+    orders = {o.po_id: f"{o.po_id}, {o.po_date:%d %b %Y}, {money(o.total)}: " + ", ".join(f"{x.quantity:,} x {x.item}" for x in o.lines)
+              for o in workflow.open_orders(engine(), document.supplier_name)}
+    if not orders:
+        st.info(f"No order with {document.supplier_name or 'this supplier'} is waiting for an invoice. Check the supplier name, and that the order was approved.")
+        return
+    chosen = st.selectbox(f"Orders with {document.supplier_name} that are waiting for an invoice", list(orders), None, format_func=orders.get,
+                          placeholder="Choose the order this invoice is for", key=f"find-{review_id}")
+    st.button("Use this order number", disabled=chosen is None, on_click=_use_order, args=(review_id, chosen))
+
+
+def _use_order(review_id, po_id):
+    st.session_state[f"Order number-{review_id}"] = po_id
 
 
 def _edit(review_id, read) -> ExtractedDocument:
