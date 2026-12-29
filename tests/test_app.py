@@ -46,7 +46,7 @@ def app(data_dir, tmp_path, monkeypatch):
     import_records(engine, data_dir / "records")
     fake = FakeReader()
     monkeypatch.setattr("procureiq.app.common.ready_engine", lambda: engine)
-    monkeypatch.setattr("procureiq.app.main.ready_models", lambda: None)
+    monkeypatch.setattr("procureiq.app.main.ready_models", lambda wanted: False)
     for module in (invoices, quotations):
         monkeypatch.setattr(module, "reader", lambda: fake)
         monkeypatch.setattr(module, "sample", fake_sample)
@@ -197,17 +197,33 @@ def test_models_are_downloaded_checked_and_unpacked(tmp_path, monkeypatch):
     import hashlib
     import zipfile
     monkeypatch.chdir(tmp_path)
-    packed = tmp_path / "models.zip"
+    packed, folder = tmp_path / "models.zip", tmp_path.as_uri()
     with zipfile.ZipFile(packed, "w") as archive:
         archive.writestr("fields/config.json", "{}")
         archive.writestr("ocr/reader.pth", "x")
     target = Path("models/fields")
     with pytest.raises(RuntimeError, match="not the expected"):
-        setup.ready_models(packed.as_uri(), target, "0" * 64)
+        setup.ready_models(folder, target, "0" * 64 + "  models.zip")
     assert not target.exists()
-    setup.ready_models(packed.as_uri(), target, hashlib.sha256(packed.read_bytes()).hexdigest())
+    wanted = hashlib.sha256(packed.read_bytes()).hexdigest() + "  models.zip"
+    assert setup.ready_models(folder, target, wanted)
     assert (target / "config.json").exists() and Path("models/ocr/reader.pth").exists()
-    assert sorted(p.name for p in Path("models").iterdir()) == ["fields", "ocr"]
+    assert sorted(p.name for p in Path("models").iterdir()) == ["downloaded.sha256", "fields", "ocr"]
+    assert not setup.ready_models(folder, target, wanted)  # nothing new
+
+    with zipfile.ZipFile(tmp_path / "newer.zip", "w") as archive:
+        archive.writestr("fields/new.json", "{}")
+    assert not setup.ready_models(folder, target, "0" * 64 + "  newer.zip")  # a broken download keeps the old ones
+    assert (target / "config.json").exists()
+    newer = hashlib.sha256((tmp_path / "newer.zip").read_bytes()).hexdigest() + "  newer.zip"
+    assert setup.ready_models(folder, target, newer)
+    assert [p.name for p in target.iterdir()] == ["new.json"]
+
+
+def test_models_trained_on_this_computer_are_never_replaced(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("models/fields").mkdir(parents=True)
+    assert not setup.ready_models("file:///nowhere", Path("models/fields"), "0" * 64 + "  models.zip")
 
 
 def pdf(pages=1):

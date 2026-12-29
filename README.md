@@ -28,6 +28,13 @@ The dataset is not in Git. Extract the `data` folder from `ProcureIQ_dataset.zip
     pip install -e ".[dev,vision,app]"
     streamlit run streamlit_app.py       # opens http://localhost:8501
 
+To put it online, publish `dist/procureiq-models.zip` as a GitHub Release and deploy `streamlit_app.py` on Streamlit Community
+Cloud. Pushed code goes live by itself. For retrained models:
+
+1. Run `python scripts/pack_models.py models-v2`, with a new name each time.
+2. Publish the zip as a release with that tag.
+3. Commit and push `demo/models.sha256`. The application then downloads the new models.
+
 ## Use
     procureiq import                     # load the CSV records into procureiq.db
     procureiq check --out findings.csv   # run the control checks

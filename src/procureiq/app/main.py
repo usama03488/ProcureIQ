@@ -5,14 +5,17 @@ from sqlalchemy.orm import Session
 from ..models import Employee
 from . import approvals, goods, invoices, quotations, requests
 from .common import engine
-from .setup import ready_models
+from .reading import reader
+from .setup import ready_models, wanted_models
 
 NAME = "ProcureIQ AI"
 
 
-@st.cache_resource(show_spinner="Getting the trained models. This only happens once and can take a few minutes.")
-def _models():
-    ready_models()
+@st.cache_resource(show_spinner="Getting the trained models. This only happens when they change, and can take a few minutes.")
+def _models(wanted):
+    """Runs again when wanted changes, which is when an update of the application names a newer release."""
+    if ready_models(wanted=wanted):
+        reader.clear()  # it still has the old models in memory
 
 
 def run():
@@ -40,5 +43,5 @@ def run():
     if message := st.session_state.pop("message", None):
         place.success(message)
     if pages.title in ("Quotations", "Invoices"):
-        _models()
+        _models(wanted_models())
     pages.run()
